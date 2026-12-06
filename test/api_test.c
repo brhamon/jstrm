@@ -23,6 +23,88 @@ static int checks, failures;
         }                                                              \
     } while (0)
 
+/* ------------------------------------------------------- frozen constants */
+
+/*
+ * Values compiled into programs: error codes, flag bits, and storage sizes.
+ * The ABI check (test/abi_check.sh) can't see these, since the error codes
+ * are anonymous enums passed as int and the flags are macros, so they are
+ * pinned here instead. From 1.0 on, changing one needs a new major version;
+ * new codes and flags may be added.
+ */
+#define PIN(expr, value) _Static_assert((expr) == (value), #expr " is part of the ABI")
+
+PIN(jstrm_err_ok, 0);
+PIN(jstrm_err_key_not_string, 1);
+PIN(jstrm_err_utf8_decode, 2);
+PIN(jstrm_err_nomem, 3);
+PIN(jstrm_err_utf16_decode, 4);
+PIN(jstrm_err_str_no_quot, 5);
+PIN(jstrm_err_nest_too_deep, 6);
+PIN(jstrm_err_syntax, 7);
+PIN(jstrm_err_num_insane, 8);
+PIN(jstrm_err_cancel, 9);
+PIN(jstrm_err_array_mismatch, 10);
+PIN(jstrm_err_object_mismatch, 11);
+PIN(jstrm_err_str_too_long, 12);
+PIN(jstrm_err_internal, 13);
+PIN(jstrm_err_flags, 14);
+PIN(jdom_err_duplicate_key, 100);
+PIN(jdom_err_too_large, 101);
+PIN(jdom_err_flags, 102);
+
+PIN(JDOM_MISSING, 0);
+PIN(JDOM_NULL, 1);
+PIN(JDOM_BOOL, 2);
+PIN(JDOM_INT, 3);
+PIN(JDOM_UINT, 4);
+PIN(JDOM_DOUBLE, 5);
+PIN(JDOM_STRING, 6);
+PIN(JDOM_ARRAY, 7);
+PIN(JDOM_OBJECT, 8);
+
+PIN(JSTRM_MULTI_VALUE, 0x1u);
+PIN(JSTRM_JSONL, 0x2u);
+PIN(JSTRM_RECOVER_LINES, 0x4u);
+PIN(JSTRM_ALLOW_COMMENTS, 0x8u);
+PIN(JSTRM_ALLOW_TRAILING_COMMAS, 0x10u);
+PIN(JSTRM_ALLOW_NAN_INF, 0x20u);
+PIN(JSTRM_JSON5_SYNTAX, 0x40u);
+PIN(JSTRM_STRICT_UNICODE, 0x80u);
+PIN(JSTRM_FLAGS_MASK, 0xffffu);
+PIN(JSTRM_JSONC, 0x18u);
+PIN(JSTRM_JSON5, 0x78u);
+
+PIN(JDOM_CLONE_ALL, 0u);
+PIN(JDOM_DUP_SHIFT, 16);
+PIN(JDOM_DUP_MASK, 0x70000u);
+PIN(JDOM_DUP_KEEP_LAST, 0x00000u);
+PIN(JDOM_DUP_KEEP_FIRST, 0x10000u);
+PIN(JDOM_DUP_LAST_WINS, 0x20000u);
+PIN(JDOM_DUP_FIRST_WINS, 0x30000u);
+PIN(JDOM_DUP_ERROR, 0x40000u);
+
+PIN(JDOM_WRITE_INDENT(3), 0x3u);
+PIN(JDOM_WRITE_TABS, 0xfu);
+PIN(JDOM_WRITE_PRETTY, 0x2u);
+PIN(JDOM_WRITE_INDENT_MASK, 0xfu);
+PIN(JDOM_WRITE_ASCII, 0x10u);
+PIN(JDOM_WRITE_SORT_KEYS, 0x20u);
+PIN(JDOM_WRITE_SHORTEST, 0x40u);
+PIN(JDOM_WRITE_NONFINITE_NULL, 0x0u);
+PIN(JDOM_WRITE_NONFINITE_ERROR, 0x80u);
+PIN(JDOM_WRITE_NONFINITE_JSON5, 0x100u);
+PIN(JDOM_WRITE_NONFINITE_MASK, 0x180u);
+PIN(JDOM_WRITE_ESCAPE_SLASH, 0x200u);
+PIN(JDOM_WRITE_ESCAPE_HTML, 0x400u);
+PIN(JDOM_WRITE_ESCAPE_JS, 0x800u);
+PIN(JDOM_WRITE_CRLF, 0x1000u);
+PIN(JDOM_WRITE_FINAL_NEWLINE, 0x2000u);
+
+PIN(JSTRM_STORAGE_SIZE, 512);
+PIN(JDOM_PARSER_STORAGE_SIZE, 1024);
+PIN(JDOM_WRITER_STORAGE_SIZE, 4608);
+
 /* ------------------------------------------------------------------ jstrm */
 
 struct counts {

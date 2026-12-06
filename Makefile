@@ -125,6 +125,15 @@ jsonts: main_san jstrm_test jdom_dump_san jdom_test
 	PARSER=./jdom_dump_san test/jsonts.sh $(JSONTS) -b 1
 	./jdom_test $(JSONTS)/test_parsing/*.json
 
+# ABI check against the baseline in abi/ (needs CMake and libabigail's abidw
+# and abidiff); abi-update records the current ABI as the baseline.
+.PHONY: abi-check abi-update
+abi-check:
+	CC=$(CC) test/abi_check.sh
+
+abi-update:
+	CC=$(CC) test/abi_check.sh --update
+
 # libFuzzer harness (see test/fuzz/fuzz_jstrm.c). Needs clang with libFuzzer:
 #   make fuzz [FUZZ_TIME=seconds] [FUZZ_JOBS=n]   fuzz, keeping the corpus in .fuzz/
 #       [FUZZ_SEEDS="files..."]                   extra JSON seeds (make_seeds.py has built-in ones), e.g.

@@ -61,9 +61,10 @@ Run all of these before proposing a commit:
 3. **Fuzzing,** for risky changes: `make fuzz`, `make fuzz-jdom`, or `make fuzz-jdom-edit`, with `FUZZ_TIME` and `FUZZ_JOBS`. This needs clang with libFuzzer (`FUZZ_CC=clang-NN`). Save each crash found as a regression input in `test/fuzz/regress*/`.
 4. **JSONTestSuite:** `make jsonts JSONTS=...`. It must report 0 failures, with the `i_` results matching the results file (currently 31 accepted, 4 rejected).
 5. **clang UBSan build** of the tests: `-fsanitize=address,undefined -fno-sanitize-recover=all`.
+6. **ABI check:** `make abi-check` (needs libabigail 3.x: `abigail-tools`). It compares the shared libraries with the baseline in `abi/`; additions pass, anything else fails. An intended break before 1.0 means `make abi-update` in the same commit, plus updating the pinned constants in `test/api_test.c`.
 
 CI: `.github/workflows/ci.yml` runs on GitHub's standard hosted runners (free for this public repo; never use larger runners).
-- **Covered:** the Windows presets, the Linux presets with gcc and clang, and steps 1, 2 and 4 above with gcc and clang. JSONTestSuite is checked out at the commit named in the results file, and its `i_` results are diffed against that file.
+- **Covered:** the Windows presets, the Linux presets with gcc and clang, steps 1, 2 and 4 above with gcc and clang, and step 6 (in a `debian:forky` container, for libabigail 3.0). JSONTestSuite is checked out at the commit named in the results file, and its `i_` results are diffed against that file.
 - **Not covered:** fuzzing (step 3).
 - **Keep in sync:** when the expected results change, update the results file and the pinned commit together.
 
