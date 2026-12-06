@@ -342,21 +342,21 @@ static bool flatten_number_unsigned(void *_ctx, uint64_t val)
     return true;
 }
 
-static bool flatten_number_double(void *_ctx UNUSED,
-                                  double val UNUSED,
-                                  int prec UNUSED)
+static bool flatten_number_double(void *_ctx JSTRM_UNUSED,
+                                  double val JSTRM_UNUSED,
+                                  int prec JSTRM_UNUSED)
 {
     return false;
 }
 
-static bool flatten_null(void *_ctx UNUSED) { return false; }
+static bool flatten_null(void *_ctx JSTRM_UNUSED) { return false; }
 
-static bool flatten_boolean(void *_ctx UNUSED,
-                            bool val UNUSED)
+static bool flatten_boolean(void *_ctx JSTRM_UNUSED,
+                            bool val JSTRM_UNUSED)
 {
     return false;
 }
-static bool flatten_parse_error(void *_ctx UNUSED, size_t ofs,
+static bool flatten_parse_error(void *_ctx JSTRM_UNUSED, size_t ofs,
                                 size_t line_nbr, size_t col_nbr, const char *msg, int err)
 {
     /*

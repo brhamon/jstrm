@@ -363,7 +363,7 @@ static bool minimal_string(void *_ctx, const char *str, size_t sz)
     return ok;
 }
 
-static bool minimal_parse_error(void *_ctx UNUSED, size_t ofs,
+static bool minimal_parse_error(void *_ctx JSTRM_UNUSED, size_t ofs,
                                 size_t line_nbr, size_t col_nbr, const char *msg, int err)
 {
     fprintf(stderr, "err %d: ofs=%zu l=%zu c=%zu %s\n", err, ofs, line_nbr, col_nbr, msg);

@@ -76,8 +76,8 @@ Benchmarking:
 ## Windows notes
 
 - **Use CMake.** The Makefile assumes gcc and a POSIX shell, and `make test-locale` uses `localedef`.
-- **The libraries and unit tests build and pass with MSVC** (VS 2026, x64 Debug and Release) and with clang-cl. mingw-w64 is not supported for now. Compiler-specific constructs go through `compatibility.h` (for example `UNUSED`).
-- **The programs** (`jdom_dump`, `main`, `example`) build everywhere. They use `prog_util.h` (private, not installed) for option parsing (`prog_getopt`: POSIX rules, so options must come before file names), unbuffered binary file reads, and binary stdin/stdout. On MSVC they're built with C4100 off, because MSVC can't honor `UNUSED` on parameters.
+- **The libraries and unit tests build and pass with MSVC** (VS 2026, x64 Debug and Release) and with clang-cl. mingw-w64 is not supported for now. Compiler-specific constructs go through `compatibility.h` (for example `JSTRM_UNUSED`).
+- **The programs** (`jdom_dump`, `main`, `example`) build everywhere. They use `prog_util.h` (private, not installed) for option parsing (`prog_getopt`: POSIX rules, so options must come before file names), unbuffered binary file reads, and binary stdin/stdout. On MSVC they're built with C4100 off, because MSVC can't honor `JSTRM_UNUSED` on parameters.
 - **The decimal-comma locale tests** run on Windows: from Windows 10 1803 on, the C runtime accepts `de_DE.UTF-8`, and the tests fall back to `de-DE` and `German_Germany.1252`. Each test prints the locale it used, or that it skipped.
 - **DLLs** export only what is marked `JSTRM_API`/`JDOM_API` (`jstrm_export.h`); every new public function needs the marker. Vectors that users call are declared with `DECLARE_VECTOR_API` (only `jdom_doc_ptr` now). Static builds define `JSTRM_STATIC` (CMake propagates it). `api_test` links the built libraries, so with `-DBUILD_SHARED_LIBS=ON` it catches a missing export.
 - **Line endings:** `.gitattributes` keeps LF everywhere and marks the fuzz regression inputs as binary. Don't remove it.

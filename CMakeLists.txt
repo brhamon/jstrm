@@ -143,7 +143,7 @@ if(JSTRM_BUILD_TOOLS)
         if(MSVC)
             # strerror, _open: the suggested *_s replacements aren't portable C
             target_compile_definitions(${prog} PRIVATE _CRT_SECURE_NO_WARNINGS)
-            # unreferenced parameters: the callbacks mark theirs UNUSED, which
+            # unreferenced parameters: the callbacks mark theirs JSTRM_UNUSED, which
             # MSVC can't express; gcc and clang still check them
             target_compile_options(${prog} PRIVATE /wd4100)
         endif()
