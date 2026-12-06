@@ -126,7 +126,9 @@ jobs:
       - name: Install tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends gcc libc6-dev make cmake abigail-tools
+          # git and ca-certificates: actions/checkout clones over HTTPS with git
+          apt-get install -y --no-install-recommends ca-certificates git \
+            gcc libc6-dev make cmake abigail-tools
           abidw --version
       - uses: actions/checkout@v5
       - name: Compare with abi/
