@@ -42,6 +42,13 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           "Visual Studio: $vs"
+          # clang-cl: use Visual Studio's own, which matches its C++ library;
+          # the runner's separate LLVM install can be too old for it (STL1000)
+          $vsllvm = "$vs\VC\Tools\Llvm\x64\bin"
+          if (Test-Path "$vsllvm\clang-cl.exe") {
+            $env:PATH = "$vsllvm;$env:PATH"
+            & "$vsllvm\clang-cl.exe" --version | Select-Object -First 1
+          }
           cmake --version | Select-Object -First 1
           cmake --preset ${{ matrix.preset }}
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
