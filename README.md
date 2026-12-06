@@ -1,5 +1,7 @@
 # jstrm and jdom
 
+[![CI](https://github.com/brhamon/jstrm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/brhamon/jstrm/actions/workflows/ci.yml)
+
 Two small C11 libraries for JSON:
 
 - **jstrm** is a streaming, SAX-style parser. You feed it input in pieces of
