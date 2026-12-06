@@ -1,0 +1,12 @@
+prefix=@PC_PREFIX@
+exec_prefix=${prefix}
+libdir=@PC_LIBDIR@
+includedir=@PC_INCLUDEDIR@
+
+Name: jdom
+Description: JSON document tree (DOM) and writer, built on jstrm
+Version: @PC_VERSION@
+Requires: jstrm = @PC_VERSION@
+Cflags: -I${includedir}/jstrm
+Libs: -L${libdir} -ljdom
+Libs.private: @PC_LIBM@

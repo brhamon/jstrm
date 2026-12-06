@@ -1,0 +1,11 @@
+prefix=@PC_PREFIX@
+exec_prefix=${prefix}
+libdir=@PC_LIBDIR@
+includedir=@PC_INCLUDEDIR@
+
+Name: jstrm
+Description: Streaming (SAX-style) JSON parser
+Version: @PC_VERSION@
+Cflags: -I${includedir}/jstrm
+Libs: -L${libdir} -ljstrm
+Libs.private: @PC_LIBM@

@@ -1,0 +1,301 @@
+# jstrm state machine
+#
+# Terminology:
+#    +STATE means that STATE is pushed on the stack
+#    The triangle indicates where the next state is popped from the stack
+#    If the triangle contains a C, the current code_point is consumed
+#       (parsing will continue with the next code_point).
+#    If the triangle contains a R, the current code_point is retained.
+#    A triangle marked "x2" pops twice (an empty array or object, or one
+#       closed after a trailing comma).
+#    A pop that empties the stack completes the document: the deferred
+#       value is delivered, then end_document_cb is called.
+#    The inverted triangles end a comment: they pop the state saved when
+#       the comment began, which does not complete a value.
+#
+# Initial condition: state=value, +done
+#    With JSTRM_MULTI_VALUE: state=done, empty stack; each document begins
+#    in done, which pushes done and enters value.
+# Any node that lacks an exit edge for `other` implies an edge to a
+#    parser error terminal state (with JSTRM_RECOVER_LINES, to skip_line).
+#
+# Black edges are strict RFC 8259. Colored edges are enabled by flags:
+#    [M] JSTRM_MULTI_VALUE     [L] JSTRM_JSONL     [R] JSTRM_RECOVER_LINES
+#    [C] JSTRM_ALLOW_COMMENTS  [T] JSTRM_ALLOW_TRAILING_COMMAS
+#    [N] JSTRM_ALLOW_NAN_INF   [5] JSTRM_JSON5_SYNTAX
+#
+# Render with `make dots` (state.dot.pdf, state.dot.png).
+digraph BST {
+    node [fontname="Arial"];
+    edge [fontname="Courier", fontsize=12];
+
+    legend [shape=note, fontname="Courier", fontsize=11, label=<
+<b>+STATE</b>: push STATE<br align="left"/>
+<b>C</b> triangle: pop, consume the character<br align="left"/>
+<b>R</b> triangle: pop, retain the character<br align="left"/>
+<b>x2</b>: pop twice (empty container, trailing comma)<br align="left"/>
+A pop that empties the stack completes the document<br align="left"/>
+(deferred value, then end_document_cb; [L] then needs a newline)<br align="left"/>
+Inverted triangle: end of comment, pop the saved state<br align="left"/>
+No edge for a character: error<br align="left"/>
+<br align="left"/>
+black: strict RFC 8259<br align="left"/>
+<font color="red">[M] multi-value  [L] JSON Lines  [R] recover lines</font><br align="left"/>
+<font color="darkgreen">[C] comments</font><br align="left"/>
+<font color="darkorange">[T] trailing commas</font><br align="left"/>
+<font color="purple">[N] NaN / Infinity</font><br align="left"/>
+<font color="blue">[5] JSON5 syntax</font><br align="left"/>
+<br align="left"/>
+<font color="darkgreen">[C] in every state with a WS edge:</font><br align="left"/>
+<font color="darkgreen">    / : +current state, go to comment_start</font><br align="left"/>
+<font color="blue">[5] WS also includes \v \f U+00A0 U+FEFF U+1680</font><br align="left"/>
+<font color="blue">    U+2000-200A U+2028 U+2029 U+202F U+205F U+3000</font><br align="left"/>
+<font color="red">[L] \n inside a document is an error</font><br align="left"/>
+>];
+
+    value [shape=doublecircle];
+    num_sign [group="numeric"];
+    num_zero [group="numeric"];
+    num_digit [group="numeric"];
+    frac_pt [group="numeric"];
+    frac_lead [group="numeric", color="blue"];
+    frac_digit [group="numeric"];
+    exp [group="numeric"];
+    exp_sign [group="numeric"];
+    exp_digit [group="numeric"];
+    hex_first [group="numeric", color="blue"];
+    hex_digit [group="numeric", color="blue"];
+    str_quote [group="string"];
+    str_esc [group="string"];
+    str_uhex0 [group="string"];
+    str_uhex1 [group="string"];
+    str_uhex2 [group="string"];
+    str_uhex3 [group="string"];
+    str_xhex0 [group="string", color="blue"];
+    str_xhex1 [group="string", color="blue"];
+    str_esc0 [group="string", color="blue"];
+    str_esc_cr [group="string", color="blue"];
+    false1 [group="literal"];
+    false2 [group="literal"];
+    false3 [group="literal"];
+    false4 [group="literal"];
+    null1 [group="literal"];
+    null2 [group="literal"];
+    null3 [group="literal"];
+    true1 [group="literal"];
+    true2 [group="literal"];
+    true3 [group="literal"];
+    nan1 [group="literal", color="purple"];
+    nan2 [group="literal", color="purple"];
+    inf1 [group="literal", color="purple"];
+    inf2 [group="literal", color="purple"];
+    inf3 [group="literal", color="purple"];
+    inf4 [group="literal", color="purple"];
+    inf5 [group="literal", color="purple"];
+    inf6 [group="literal", color="purple"];
+    inf7 [group="literal", color="purple"];
+    key_value [group="string"];
+    key_or_end [group="string"];
+    ident [group="string", color="blue"];
+    done;
+    after_elem;
+    after_key;
+    after_value;
+    val_or_end;
+    comment_start [group="comment", color="darkgreen"];
+    line_comment [group="comment", color="darkgreen"];
+    block_comment [group="comment", color="darkgreen"];
+    block_star [group="comment", color="darkgreen"];
+    skip_line [color="red"];
+    recover_error [label="error [R]", shape=octagon, color="red", fontcolor="red"];
+
+    retain0 [label="R0", shape=triangle];
+    retain1 [label="R1", shape=triangle];
+    retain2 [label="R2", shape=triangle, color="blue"];
+    retain3 [label="R3", shape=triangle];
+    retain4 [label="R4", shape=triangle];
+    retain5 [label="R5", shape=triangle, color="blue"];
+    retain6 [label="R6", shape=triangle, color="blue"];
+
+    consume0 [label="C0", shape=triangle];
+    consume1 [label="C1", shape=triangle];
+    consume2 [label="C2", shape=triangle];
+    consume3 [label="C3", shape=triangle];
+    consume4 [label="C4", shape=triangle];
+    consume5 [label="C5", shape=triangle];
+    consume6 [label="C6\nx2", shape=triangle];
+    consume7 [label="C7\nx2", shape=triangle];
+    consume8 [label="C8", shape=triangle, color="purple"];
+    consume9 [label="C9", shape=triangle, color="purple"];
+
+    comment_end_c [label="C", shape=invtriangle, color="darkgreen"];
+    comment_end_r [label="R", shape=invtriangle, color="darkgreen"];
+
+    value -> value [label="WS"];
+    value -> val_or_end [label="[\n+after_elem"];
+    value -> num_sign [label="-"];
+    value -> num_zero [label="0"];
+    value -> num_digit [label="1-9"];
+    value -> key_or_end [label="{\n+after_key"];
+    value -> false1 [label="f"];
+    value -> null1 [label="n"];
+    value -> true1 [label="t"];
+    value -> str_quote [label="\""];
+    value -> consume7 [label="] [T]\n(after a comma)", color="darkorange", fontcolor="darkorange"];
+    value -> nan1 [label="N [N]", color="purple", fontcolor="purple"];
+    value -> inf1 [label="I [N]", color="purple", fontcolor="purple"];
+    value -> str_quote [label="' [5]", color="blue", fontcolor="blue"];
+    value -> num_sign [label="+ [5]", color="blue", fontcolor="blue"];
+    value -> frac_lead [label=". [5]", color="blue", fontcolor="blue"];
+
+    val_or_end -> val_or_end [label="WS"];
+    val_or_end -> val_or_end [label="[\n+after_elem"];
+    val_or_end -> num_sign [label="-"];
+    val_or_end -> num_zero [label="0"];
+    val_or_end -> num_digit [label="1-9"];
+    val_or_end -> key_or_end [label="{\n+after_key"];
+    val_or_end -> false1 [label="f"];
+    val_or_end -> null1 [label="n"];
+    val_or_end -> true1 [label="t"];
+    val_or_end -> str_quote [label="\""];
+    val_or_end -> consume7 [label="]"];
+    val_or_end -> nan1 [label="N [N]", color="purple", fontcolor="purple"];
+    val_or_end -> inf1 [label="I [N]", color="purple", fontcolor="purple"];
+    val_or_end -> str_quote [label="' [5]", color="blue", fontcolor="blue"];
+    val_or_end -> num_sign [label="+ [5]", color="blue", fontcolor="blue"];
+    val_or_end -> frac_lead [label=". [5]", color="blue", fontcolor="blue"];
+
+    key_value -> str_quote [label="\""];
+    key_value -> key_value [label="WS"];
+    key_value -> consume6 [label="} [T]", color="darkorange", fontcolor="darkorange"];
+    key_value -> str_quote [label="' [5]", color="blue", fontcolor="blue"];
+    key_value -> ident [label="A-Z a-z _ $\nnon-ASCII [5]", color="blue", fontcolor="blue"];
+
+    key_or_end -> str_quote [label="\""];
+    key_or_end -> key_or_end [label="WS"];
+    key_or_end -> consume6 [label="}"];
+    key_or_end -> str_quote [label="' [5]", color="blue", fontcolor="blue"];
+    key_or_end -> ident [label="A-Z a-z _ $\nnon-ASCII [5]", color="blue", fontcolor="blue"];
+
+    ident -> ident [label="A-Z a-z 0-9 _ $\nnon-ASCII", color="blue", fontcolor="blue"];
+    ident -> retain6 [label="other", color="blue", fontcolor="blue"];
+
+    num_sign -> num_zero [label="0"];
+    num_sign -> num_digit [label="1-9"];
+    num_sign -> nan1 [label="N [N]", color="purple", fontcolor="purple"];
+    num_sign -> inf1 [label="I [N]", color="purple", fontcolor="purple"];
+    num_sign -> frac_lead [label=". [5]", color="blue", fontcolor="blue"];
+
+    num_zero -> frac_pt [label="."];
+    num_zero -> exp [label="e,E"];
+    num_zero -> retain0 [label="other"];
+    num_zero -> hex_first [label="x,X [5]", color="blue", fontcolor="blue"];
+
+    num_digit -> num_digit [label="0-9"];
+    num_digit -> frac_pt [label="."];
+    num_digit -> exp [label="e,E"];
+    num_digit -> retain1 [label="other"];
+
+    frac_pt -> frac_digit [label="0-9"];
+    frac_pt -> exp [label="e,E [5]", color="blue", fontcolor="blue"];
+    frac_pt -> retain2 [label="other [5]", color="blue", fontcolor="blue"];
+
+    frac_lead -> frac_digit [label="0-9", color="blue", fontcolor="blue"];
+
+    frac_digit -> frac_digit [label="0-9"];
+    frac_digit -> exp [label="e,E"];
+    frac_digit -> retain3 [label="other"];
+
+    exp -> exp_sign [label="+-"];
+    exp -> exp_digit [label="0-9"];
+
+    exp_sign -> exp_digit [label="0-9"];
+
+    exp_digit -> exp_digit [label="0-9"];
+    exp_digit -> retain4 [label="other"];
+
+    hex_first -> hex_digit [label="0-9,A-F,a-f", color="blue", fontcolor="blue"];
+    hex_digit -> hex_digit [label="0-9,A-F,a-f", color="blue", fontcolor="blue"];
+    hex_digit -> retain5 [label="other", color="blue", fontcolor="blue"];
+
+    false1 -> false2 [label="a"];
+    false2 -> false3 [label="l"];
+    false3 -> false4 [label="s"];
+    false4 -> consume0 [label="e"];
+
+    true1 -> true2 [label="r"];
+    true2 -> true3 [label="u"];
+    true3 -> consume1 [label="e"];
+
+    null1 -> null2 [label="u"];
+    null2 -> null3 [label="l"];
+    null3 -> consume2 [label="l"];
+
+    nan1 -> nan2 [label="a", color="purple", fontcolor="purple"];
+    nan2 -> consume8 [label="N", color="purple", fontcolor="purple"];
+
+    inf1 -> inf2 [label="n", color="purple", fontcolor="purple"];
+    inf2 -> inf3 [label="f", color="purple", fontcolor="purple"];
+    inf3 -> inf4 [label="i", color="purple", fontcolor="purple"];
+    inf4 -> inf5 [label="n", color="purple", fontcolor="purple"];
+    inf5 -> inf6 [label="i", color="purple", fontcolor="purple"];
+    inf6 -> inf7 [label="t", color="purple", fontcolor="purple"];
+    inf7 -> consume9 [label="y", color="purple", fontcolor="purple"];
+
+    str_quote -> consume3 [label="the opening quote\n(\" or ' [5])"];
+    str_quote -> str_esc [label="\\"];
+    str_quote -> str_quote [label="other"];
+
+    str_esc -> str_quote [label="\"\\/bfnrt"];
+    str_esc -> str_uhex0 [label="u"];
+    str_esc -> str_quote [label="' v, other non-digit,\n\\n U+2028 U+2029 [5]", color="blue", fontcolor="blue"];
+    str_esc -> str_esc0 [label="0 [5]", color="blue", fontcolor="blue"];
+    str_esc -> str_xhex0 [label="x [5]", color="blue", fontcolor="blue"];
+    str_esc -> str_esc_cr [label="\\r [5]", color="blue", fontcolor="blue"];
+
+    str_uhex0 -> str_uhex1 [label="0-9,A-F,a-f"];
+    str_uhex1 -> str_uhex2 [label="0-9,A-F,a-f"];
+    str_uhex2 -> str_uhex3 [label="0-9,A-F,a-f"];
+    str_uhex3 -> str_quote [label="0-9,A-F,a-f"];
+
+    str_xhex0 -> str_xhex1 [label="0-9,A-F,a-f", color="blue", fontcolor="blue"];
+    str_xhex1 -> str_quote [label="0-9,A-F,a-f", color="blue", fontcolor="blue"];
+
+    str_esc0 -> str_quote [label="other\n(retained)", color="blue", fontcolor="blue"];
+
+    str_esc_cr -> str_quote [label="\\n", color="blue", fontcolor="blue"];
+    str_esc_cr -> str_quote [label="other\n(retained)", color="blue", fontcolor="blue"];
+
+    done -> done [label="WS"];
+    done -> value [label="other [M]\n+done (retained)", color="red", fontcolor="red"];
+
+    after_elem -> after_elem [label="WS"];
+    after_elem -> value [label=",\n+after_elem"];
+    after_elem -> consume4 [label="]"];
+
+    after_key -> after_key [label="WS"];
+    after_key -> value [label=":\n+after_value"];
+
+    after_value -> after_value [label="WS"];
+    after_value -> key_value [label=",\n+after_key"];
+    after_value -> consume5 [label="}"];
+
+    comment_start -> line_comment [label="/", color="darkgreen", fontcolor="darkgreen"];
+    comment_start -> block_comment [label="*", color="darkgreen", fontcolor="darkgreen"];
+
+    line_comment -> line_comment [label="other", color="darkgreen", fontcolor="darkgreen"];
+    line_comment -> comment_end_r [label="\\n", color="darkgreen", fontcolor="darkgreen"];
+
+    block_comment -> block_comment [label="other", color="darkgreen", fontcolor="darkgreen"];
+    block_comment -> block_star [label="*", color="darkgreen", fontcolor="darkgreen"];
+
+    block_star -> block_star [label="*", color="darkgreen", fontcolor="darkgreen"];
+    block_star -> comment_end_c [label="/", color="darkgreen", fontcolor="darkgreen"];
+    block_star -> block_comment [label="other", color="darkgreen", fontcolor="darkgreen"];
+
+    recover_error -> skip_line [label="abandon document,\nempty the stack", color="red", fontcolor="red"];
+    recover_error -> done [label="(error at \\n)", color="red", fontcolor="red"];
+
+    skip_line -> skip_line [label="other", color="red", fontcolor="red"];
+    skip_line -> done [label="\\n", color="red", fontcolor="red"];
+}

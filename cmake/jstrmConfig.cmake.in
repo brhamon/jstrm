@@ -1,0 +1,7 @@
+# jstrm package configuration: find_package(jstrm) provides the targets
+# jstrm::jstrm (the streaming parser) and jstrm::jdom (the DOM, which links
+# jstrm::jstrm).
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/jstrmTargets.cmake")
+check_required_components(jstrm)
