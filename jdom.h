@@ -191,42 +191,22 @@ JDOM_API const char *jdom_strerror(int code); /* also covers jstrm's codes */
  */
 typedef bool (*jdom_document_cb)(void *cargo, const struct jdom_doc *doc);
 
-struct jdom_arena_block;
-struct jdom_arena {
-    struct jdom_arena_block *head; /* blocks in use, newest first */
-    struct jdom_arena_block *spare; /* blocks kept for reuse after a reset */
-    size_t bytes;                  /* total size of all blocks */
-};
+/*
+ * The parser state: fixed-size storage, so a parser can live on the stack or
+ * inside another struct, with private contents. Don't copy one that has been
+ * initialized.
+ */
+#define JDOM_PARSER_STORAGE_SIZE 1024
 
-struct jdom_doc {
-    struct jdom_value root;
-    unsigned flags;          /* JDOM_DUP_KEEP_FIRST: new objects look up the first occurrence */
-    size_t index;
-    int warnings;
-    size_t truncated;
-    int kind;                /* borrowed, owned (arena), or clone (one block) */
-    struct jdom_arena arena; /* all documents; a clone's holds only what was added by edits */
-    size_t clone_bytes;      /* clones: the size of the one exactly sized block */
-};
-
-#include "jdom_vectors.h"
-
-/* The parser state. It is public so it can live on the stack; treat it as opaque. */
 struct jdom_parser {
-    struct jstrm sax;
-    unsigned flags;
-    jdom_document_cb cb;
-    void *cargo;
-    struct jdom_doc doc;               /* the document being built (borrowed by the callback) */
-    jdom_member_vector pending;        /* finished children of open containers */
-    jdom_frame_vector frames;          /* open containers */
-    jdom_slot_vector index;            /* hash indexes of large objects being checked */
-    bool have_root;
-    bool poisoned;                     /* recover mode: this document is being dropped */
-    bool take;                         /* internal: the callback receives owned documents */
-    size_t documents;
-    size_t skipped;
-    struct jdom_error error;
+    union {
+        unsigned char bytes[JDOM_PARSER_STORAGE_SIZE];
+        /* (for alignment only) */
+        void *p;
+        void (*f)(void);
+        uint64_t u;
+        double d;
+    } jdom_private_;
 };
 
 JDOM_API void jdom_parser_init(struct jdom_parser *p, unsigned flags, jdom_document_cb cb, void *cargo);
@@ -241,6 +221,8 @@ JDOM_API size_t jdom_parser_documents(const struct jdom_parser *p); /* delivered
 JDOM_API size_t jdom_parser_skipped(const struct jdom_parser *p);   /* lines dropped (JSTRM_RECOVER_LINES) */
 
 /* --------------------------------------------------------- blocking wrappers */
+
+#include "jdom_vectors.h" /* jdom_doc_ptr_vector */
 
 /*
  * Parse a buffer holding exactly one document. JSTRM_MULTI_VALUE and the
@@ -390,24 +372,19 @@ JDOM_API void jdom_free(void *p);
  *     jdom_writer_end_object(&w);
  *     bool ok = jdom_writer_finish(&w);   (always call it: it frees memory)
  */
-#define JDOM_WRITER_INLINE_STACK 32
-#define JDOM_WRITER_BUFFER 4096
 
-/* public so it can live on the stack; treat it as opaque */
+/* fixed-size storage with private contents, like struct jdom_parser */
+#define JDOM_WRITER_STORAGE_SIZE 4608
+
 struct jdom_writer {
-    jdom_write_cb out;
-    void *cargo;
-    unsigned flags;
-    bool ok;        /* no call has failed */
-    bool done;      /* a complete top-level value has been written */
-    bool after_key; /* in an object, a key is waiting for its value */
-    char decimal_point[8];
-    unsigned depth;
-    unsigned stack_cap;
-    uint8_t *stack; /* per open container: bit 0 object, bit 1 has entries */
-    uint8_t stack_inline[JDOM_WRITER_INLINE_STACK];
-    size_t n;
-    char buf[JDOM_WRITER_BUFFER];
+    union {
+        unsigned char bytes[JDOM_WRITER_STORAGE_SIZE];
+        /* (for alignment only) */
+        void *p;
+        void (*f)(void);
+        uint64_t u;
+        double d;
+    } jdom_private_;
 };
 
 JDOM_API void jdom_writer_init(struct jdom_writer *w, unsigned flags, jdom_write_cb out, void *cargo);

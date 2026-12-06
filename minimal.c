@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Brian Hamon
  */
+#include <assert.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdbool.h>

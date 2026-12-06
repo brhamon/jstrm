@@ -8,7 +8,7 @@ declared in `jstrm.h`; link with `libjstrm.a`.
 - [Callbacks](#callbacks): `struct jstrm_sax` and the callback types
 - [Flags](#flags)
 - [Errors](#errors): `jstrm_parse_error_cb`, error codes, `jstrm_strerror`
-- [Status and position](#status-and-position): `jstrm_errors`, `jstrm_warnings`, `jstrm_documents`, `jstrm_position`, `jstrm_state_name`
+- [Status and position](#status-and-position): `jstrm_errors`, `jstrm_warnings`, `jstrm_documents`, `jstrm_flags`, `jstrm_position`, `jstrm_state_name`
 - [Utility](#utility): `jstrm_utf8_to_json_string`, `jstrm_free`
 - [Version](#version): `JSTRM_VERSION`, `jstrm_version`, `jstrm_version_string`
 - [Limits](#limits)
@@ -26,8 +26,10 @@ while (more input)
 bool ok = jstrm_finish(&p);
 ```
 
-The parser is a `struct jstrm` that you allocate, usually on the stack. Its
-members are visible only so that you can do that; don't use them directly.
+The parser is a `struct jstrm` that you allocate, usually on the stack. It is
+storage of a fixed size (`JSTRM_STORAGE_SIZE`, 512 bytes) whose contents are
+private, so it can change between versions without changing the ABI. Don't
+copy a parser once it has been initialized.
 You give it a table of callbacks and a `cargo` pointer, which every callback
 receives as its first argument.
 
@@ -365,6 +367,7 @@ Unknown codes give `"unknown error"`.
 int jstrm_errors(const struct jstrm *self);
 int jstrm_warnings(const struct jstrm *self);
 size_t jstrm_documents(const struct jstrm *self);
+unsigned jstrm_flags(const struct jstrm *self);
 ```
 
 - `jstrm_errors`: the number of fatal errors so far, 0 or 1.
@@ -372,6 +375,10 @@ size_t jstrm_documents(const struct jstrm *self);
   Unicode, and lines skipped by `JSTRM_RECOVER_LINES`).
 - `jstrm_documents`: the number of complete top-level values so far,
   which is the number of `end_document_cb(true)` calls.
+- `jstrm_flags`: the flags in effect. These are the `JSTRM_*` flags given
+  to `jstrm_init`, without the bits above `JSTRM_FLAGS_MASK`, plus the ones
+  they imply: `JSTRM_RECOVER_LINES` adds `JSTRM_JSONL`, which adds
+  `JSTRM_MULTI_VALUE`.
 
 ```c
 void jstrm_position(const struct jstrm *self, size_t *ofs, size_t *line, size_t *col);

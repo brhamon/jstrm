@@ -20,7 +20,6 @@
 #include <stdint.h>
 
 #include "jstrm_export.h"
-#include "jstrm_vectors.h"
 
 /*
  * SAX-style callbacks. Every callback receives the `cargo` pointer that was
@@ -136,77 +135,28 @@ struct jstrm_sax {
  */
 #define JSTRM_DEFAULT_MAX_DEPTH 1024u
 
-/* nesting stack entries kept inside struct jstrm; deeper input uses the heap */
-#define JSTRM_INLINE_STACK 64
-
 /*
  * Default limit on the length in bytes (UTF-8) of any one string or key.
  * Change it with jstrm_set_max_string.
  */
 #define JSTRM_DEFAULT_MAX_STRING ((size_t)16 * 1024 * 1024)
 
-enum jstrm_scalar_type {
-    jstrm_unknown,
-    jstrm_null,
-    jstrm_boolean,
-    jstrm_string, /* the value is in struct jstrm's strbuf */
-    jstrm_num_internal,
-    jstrm_num_int,
-    jstrm_num_unsigned,
-    jstrm_num_double,
-};
-
-struct jstrm_scalar {
-    enum jstrm_scalar_type typ;
-    union {
-        uint64_t magnitude; /* integer accumulator (jstrm_num_internal); sign separate */
-        int64_t int_value;
-        uint64_t unsigned_value;
-        bool bool_value;
-        double double_value;
-    } u;
-};
-
 /*
- * Parser state. The members are visible so that a parser can live on the
- * stack, but they are internal: use the functions below instead.
+ * Parser state. The storage has a fixed size so that a parser can live on the
+ * stack or inside another struct, but its contents are private: use the
+ * functions below. Don't copy a struct jstrm that has been initialized.
  */
-struct jstrm {
-    const struct jstrm_sax *vtab;
-    char *buffer;
-    size_t buffer_sz;
-    size_t buffer_cap;
-    size_t tot_bytes_processed;
-    ptrdiff_t next_ofs;
-    void *cargo;
-    uint8_t *stack;       /* states to return to; stack_inline or the heap */
-    unsigned stack_cap;   /* entries available at stack */
-    unsigned depth;       /* open arrays and objects */
-    unsigned max_depth;   /* limit on depth (jstrm_set_max_depth) */
-    uint8_t stack_inline[JSTRM_INLINE_STACK];
-    unsigned level;
-    unsigned max_level;
-    int state;
-    int high_surrogate;
-    size_t buffer_abs_ofs;
-    size_t line_nbr;
-    size_t col_nbr;
-    struct jstrm_scalar deferred;
-    char_vector strbuf; /* UTF-8 bytes of the string being parsed */
-    size_t max_string;  /* limit on the size of strbuf */
-    void *c_locale;     /* locale_t for strtod_l, created on first use */
-    int unicode;
-    unsigned flags;        /* JSTRM_* flags given to jstrm_init */
-    int32_t quote;         /* the quotation mark that ends the current string */
-    size_t documents;      /* completed top-level values */
-    bool need_newline;     /* JSON Lines: a newline must come before the next value */
-    size_t char_ofs;       /* buffer offset of the character being processed */
-    int deferred_int_sign;
-    int deferred_precision;
-    char *p_begin;
+#define JSTRM_STORAGE_SIZE 512
 
-    int errors;
-    int warnings;
+struct jstrm {
+    union {
+        unsigned char bytes[JSTRM_STORAGE_SIZE];
+        /* (for alignment only) */
+        void *p;
+        void (*f)(void);
+        uint64_t u;
+        double d;
+    } jstrm_private_;
 };
 
 /*
@@ -269,6 +219,10 @@ JSTRM_API void jstrm_set_max_depth(struct jstrm *self, unsigned max_depth);
 JSTRM_API int jstrm_errors(const struct jstrm *self);   /* fatal errors so far (0 or 1) */
 JSTRM_API int jstrm_warnings(const struct jstrm *self); /* recoverable errors so far */
 JSTRM_API size_t jstrm_documents(const struct jstrm *self); /* complete top-level values so far */
+/* the JSTRM_* flags in effect: those given to jstrm_init, without jdom's bits,
+ * plus the ones they imply (JSTRM_RECOVER_LINES implies JSTRM_JSONL, which
+ * implies JSTRM_MULTI_VALUE) */
+JSTRM_API unsigned jstrm_flags(const struct jstrm *self);
 
 /*
  * The position of the character being processed: its absolute byte offset

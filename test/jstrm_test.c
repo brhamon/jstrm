@@ -181,7 +181,7 @@ static struct result parse(const char *input, size_t sz, size_t chunk)
     for (size_t ofs = 0; ok && ofs < sz; ofs += chunk) {
         size_t n = sz - ofs < chunk ? sz - ofs : chunk;
         ok = jstrm_update(&p, input + ofs, n);
-        if (ok && p.errors) r.update_lied = true;
+        if (ok && jstrm_errors(&p)) r.update_lied = true;
     }
     if (ok) {
         ok = jstrm_finish(&p);
@@ -189,7 +189,7 @@ static struct result parse(const char *input, size_t sz, size_t chunk)
         jstrm_finish(&p); /* release resources */
     }
     r.ok = ok;
-    r.warnings = p.warnings;
+    r.warnings = jstrm_warnings(&p);
     log_append(&r.log, ok ? "OK" : "FAIL");
     return r;
 }
@@ -601,6 +601,33 @@ static void json_string_tests(void)
     check_json_string("\xff", 1, "\\ufffd");
 }
 
+/* ------------------------------------------------- flags and opaque storage */
+
+static void check_flags(unsigned given, unsigned expect)
+{
+    static const struct jstrm_sax none = {0};
+    struct jstrm p;
+    jstrm_init(&p, &none, NULL, given);
+    ++nbr_checks;
+    if (jstrm_flags(&p) != expect) {
+        fail("jstrm_flags", "given %#x: got %#x, expected %#x", given, jstrm_flags(&p), expect);
+    }
+    jstrm_finish(&p);
+}
+
+static void flags_tests(void)
+{
+    check_flags(0, 0);
+    check_flags(JSTRM_JSON5, JSTRM_JSON5);
+    check_flags(JSTRM_JSONL, JSTRM_JSONL | JSTRM_MULTI_VALUE);
+    check_flags(JSTRM_RECOVER_LINES, JSTRM_RECOVER_LINES | JSTRM_JSONL | JSTRM_MULTI_VALUE);
+    /* bits above JSTRM_FLAGS_MASK belong to jdom and are dropped */
+    check_flags(0xffff0000u | JSTRM_STRICT_UNICODE, JSTRM_STRICT_UNICODE);
+    /* the fixed storage is part of the ABI: its size changes only with the major version */
+    ++nbr_checks;
+    if (sizeof(struct jstrm) != JSTRM_STORAGE_SIZE) fail("storage", "sizeof(struct jstrm) changed");
+}
+
 /* ------------------------------------------------------ string length limit */
 
 static void max_string_tests(void)
@@ -912,6 +939,7 @@ int main(int argc, char *argv[])
              JSTRM_VERSION_STRING);
     }
     json_string_tests();
+    flags_tests();
     max_string_tests();
     depth_tests();
     double_value_tests();

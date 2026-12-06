@@ -1240,6 +1240,9 @@ static void round_trip(const char *name, const char *buf, size_t sz, bool expect
 
 int main(int argc, char *argv[])
 {
+    /* the fixed storage is part of the ABI: its size changes only with the major version */
+    CHECK("parser storage", sizeof(struct jdom_parser) == JDOM_PARSER_STORAGE_SIZE);
+    CHECK("writer storage", sizeof(struct jdom_writer) == JDOM_WRITER_STORAGE_SIZE);
     accessor_tests();
     number_tests();
     duplicate_tests();

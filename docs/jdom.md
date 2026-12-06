@@ -157,8 +157,9 @@ size_t jdom_parser_documents(const struct jdom_parser *p);
 size_t jdom_parser_skipped(const struct jdom_parser *p);
 ```
 
-`struct jdom_parser` is public so that it can live on the stack, but its
-members are private.
+`struct jdom_parser` is storage of a fixed size
+(`JDOM_PARSER_STORAGE_SIZE`, 1024 bytes), so it can live on the stack, but
+its contents are private. Don't copy a parser once it has been initialized.
 
 ### jdom_parser_init
 
@@ -763,8 +764,10 @@ jdom_writer_end_object(&w);
 if (!jdom_writer_finish(&w)) ...
 ```
 
-- The struct is in the header so it can live on the stack (it holds a 4 KiB
-  output buffer), but treat it as opaque.
+- `struct jdom_writer` is storage of a fixed size
+  (`JDOM_WRITER_STORAGE_SIZE`, 4608 bytes, mostly a 4 KiB output buffer), so
+  it can live on the stack, but its contents are private. Don't copy one once
+  it has been initialized.
 - The writer checks the structure. These fail the call:
   - a key outside an object, or a value where a key is due
   - an end that doesn't match, or that leaves a key without a value
