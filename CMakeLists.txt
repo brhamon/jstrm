@@ -13,6 +13,11 @@
 # pkg-config files (jstrm.pc, jdom.pc), and the jdom_dump program.
 cmake_minimum_required(VERSION 3.14)
 
+# MSVC: don't put /W3 in the default flags (jstrm_warnings adds /W4)
+if(POLICY CMP0092)
+    cmake_policy(SET CMP0092 NEW)
+endif()
+
 # the version has one home: the JSTRM_VERSION_* macros in jstrm.h
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/jstrm.h" _jstrm_version_lines
      REGEX "^#define JSTRM_VERSION_(MAJOR|MINOR|PATCH) [0-9]+$")
@@ -39,11 +44,17 @@ option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
 option(JSTRM_BUILD_TESTS "Build the tests (run them with ctest)" ${_jstrm_top_level})
 option(JSTRM_BUILD_TOOLS "Build jdom_dump and the demo programs" ${_jstrm_top_level})
 option(JSTRM_INSTALL "Generate install rules" ${_jstrm_top_level})
-option(JSTRM_SANITIZE "Build the tests with AddressSanitizer and UBSan" OFF)
+option(JSTRM_SANITIZE "Build the unit tests with AddressSanitizer and UBSan (MSVC: ASan only)" OFF)
 option(JSTRM_WERROR "Treat compiler warnings as errors" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# Programs and DLLs in one directory, so Windows finds the DLLs when the
+# programs and tests run from the build tree
+if(_jstrm_top_level AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
 endif()
 
 # Before 1.0, any minor release may change the ABI, so the soname carries the
@@ -65,20 +76,22 @@ if(JSTRM_HAVE_LIBM)
 endif()
 
 function(jstrm_warnings target)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(${target} PRIVATE -Wall -Wextra)
-        if(JSTRM_WERROR)
-            target_compile_options(${target} PRIVATE -Werror)
-        endif()
-    elseif(MSVC)
+    # MSVC first: clang-cl is "Clang" too, but takes cl's options, and its
+    # -Wall means -Weverything; its /W4 means -Wall -Wextra
+    if(MSVC)
         target_compile_options(${target} PRIVATE /W4)
         if(JSTRM_WERROR)
             target_compile_options(${target} PRIVATE /WX)
         endif()
+    elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE -Wall -Wextra)
+        if(JSTRM_WERROR)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
     endif()
 endfunction()
 
-set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_vectors.h vector.h)
+set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_export.h jstrm_vectors.h vector.h compatibility.h)
 set(JDOM_PUBLIC_HEADERS jdom.h jdom_vectors.h)
 
 # ------------------------------------------------------------------ libraries
@@ -90,12 +103,17 @@ add_library(jstrm::jdom ALIAS jdom)
 
 foreach(lib jstrm jdom)
     target_compile_features(${lib} PUBLIC c_std_11)
+    string(TOUPPER ${lib} _LIB)
     set_target_properties(${lib} PROPERTIES
         C_EXTENSIONS OFF
         VERSION ${PROJECT_VERSION}
         SOVERSION ${JSTRM_SOVERSION}
-        # no export annotations yet: export everything from a Windows DLL
-        WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        # building the DLL: JSTRM_API/JDOM_API export (jstrm_export.h)
+        DEFINE_SYMBOL ${_LIB}_EXPORTS)
+    if(NOT BUILD_SHARED_LIBS)
+        # static: no dllimport, here and in everything that links the library
+        target_compile_definitions(${lib} PUBLIC JSTRM_STATIC)
+    endif()
     target_include_directories(${lib} PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/jstrm>)
@@ -109,28 +127,45 @@ target_link_libraries(jdom PUBLIC jstrm)
 # --------------------------------------------------------------- programs
 
 if(JSTRM_BUILD_TOOLS)
-    if(UNIX)
-        add_executable(jdom_dump jdom_dump.c)
-        target_link_libraries(jdom_dump PRIVATE jdom)
-        add_executable(jstrm_main main.c minimal.c flatten.c)
-        set_target_properties(jstrm_main PROPERTIES OUTPUT_NAME main)
-        target_link_libraries(jstrm_main PRIVATE jstrm)
-        add_executable(jstrm_example example.c)
-        set_target_properties(jstrm_example PROPERTIES OUTPUT_NAME example)
-        target_link_libraries(jstrm_example PRIVATE jstrm)
-        foreach(prog jdom_dump jstrm_main jstrm_example)
-            target_compile_definitions(${prog} PRIVATE _GNU_SOURCE) # getopt, open
-            jstrm_warnings(${prog})
-        endforeach()
-    else()
-        message(STATUS "jstrm: the programs need POSIX (getopt, unistd.h); not building them")
-    endif()
+    add_executable(jdom_dump jdom_dump.c)
+    target_link_libraries(jdom_dump PRIVATE jdom)
+    add_executable(jstrm_main main.c minimal.c flatten.c)
+    set_target_properties(jstrm_main PROPERTIES OUTPUT_NAME main)
+    target_link_libraries(jstrm_main PRIVATE jstrm)
+    add_executable(jstrm_example example.c)
+    set_target_properties(jstrm_example PROPERTIES OUTPUT_NAME example)
+    target_link_libraries(jstrm_example PRIVATE jstrm)
+    foreach(prog jdom_dump jstrm_main jstrm_example)
+        target_compile_definitions(${prog} PRIVATE _GNU_SOURCE) # open, read (prog_util.h)
+        jstrm_warnings(${prog})
+        if(MSVC)
+            # strerror, _open: the suggested *_s replacements aren't portable C
+            target_compile_definitions(${prog} PRIVATE _CRT_SECURE_NO_WARNINGS)
+            # unreferenced parameters: the callbacks mark theirs UNUSED, which
+            # MSVC can't express; gcc and clang still check them
+            target_compile_options(${prog} PRIVATE /wd4100)
+        endif()
+    endforeach()
 endif()
 
 # ------------------------------------------------------------------ tests
 
 if(JSTRM_BUILD_TESTS)
     enable_testing()
+    # JSTRM_SANITIZE: ASan and UBSan with gcc and clang; MSVC's cl has ASan only
+    set(_jstrm_msvc_asan OFF)
+    if(JSTRM_SANITIZE AND MSVC)
+        if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+            set(_jstrm_msvc_asan ON)
+            # the run-time checks in Debug builds (/RTC1) can't be combined with ASan
+            string(REGEX REPLACE "/RTC[1csu]+" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+            # ASan's runtime DLL is beside cl.exe; the tests find it there
+            get_filename_component(_jstrm_asan_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+        else()
+            message(WARNING "JSTRM_SANITIZE: not supported with clang-cl; "
+                            "use MSVC's cl (AddressSanitizer) or gcc/clang on Linux")
+        endif()
+    endif()
     # The tests compile the library sources themselves, with the allocation
     # hooks pointing at the tests' failure-injecting allocator.
     set(_test_alloc JSTRM_MALLOC=test_malloc JSTRM_REALLOC=test_realloc JSTRM_FREE=test_free)
@@ -138,21 +173,37 @@ if(JSTRM_BUILD_TESTS)
     add_executable(jdom_test test/jdom_test.c jdom.c jdom_vectors.c jstrm.c jstrm_vectors.c)
     foreach(t jstrm_test jdom_test)
         target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-        target_compile_definitions(${t} PRIVATE _GNU_SOURCE ${_test_alloc})
+        target_compile_definitions(${t} PRIVATE _GNU_SOURCE JSTRM_STATIC ${_test_alloc})
+        if(MSVC)
+            # getenv, strcat, fopen: the suggested *_s replacements aren't portable C
+            target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endif()
         target_compile_features(${t} PRIVATE c_std_11)
         target_link_libraries(${t} PRIVATE ${JSTRM_LIBM})
         jstrm_warnings(${t})
-        if(JSTRM_SANITIZE AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        if(JSTRM_SANITIZE AND NOT MSVC AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
             target_compile_options(${t} PRIVATE -fsanitize=address,undefined
                                    -fno-omit-frame-pointer -fno-sanitize-recover=all)
             target_link_options(${t} PRIVATE -fsanitize=address,undefined)
+        elseif(_jstrm_msvc_asan)
+            target_compile_options(${t} PRIVATE /fsanitize=address)
         endif()
         add_test(NAME ${t} COMMAND ${t})
+        if(_jstrm_msvc_asan AND NOT CMAKE_VERSION VERSION_LESS 3.22)
+            set_tests_properties(${t} PROPERTIES
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_jstrm_asan_dir}")
+        endif()
     endforeach()
-    if(TARGET jdom_dump)
-        # the installed tool works end to end
-        add_test(NAME jdom_dump_pretty
+    # the public API through the built libraries (catches missing DLL exports)
+    add_executable(api_test test/api_test.c)
+    target_link_libraries(api_test PRIVATE jdom)
+    jstrm_warnings(api_test)
+    add_test(NAME api_test COMMAND api_test)
+    if(TARGET jdom_dump AND NOT CMAKE_VERSION VERSION_LESS 3.18)
+        # the installed tool works end to end, byte for byte (needs CMake 3.18)
+        add_test(NAME jdom_dump
                  COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:jdom_dump>
+                         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/jdom_dump_test
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/test/jdom_dump_test.cmake)
     endif()
 endif()
@@ -194,6 +245,10 @@ if(JSTRM_INSTALL)
     set(PC_LIBM "")
     if(JSTRM_HAVE_LIBM)
         set(PC_LIBM "-lm")
+    endif()
+    set(PC_CFLAGS "")
+    if(NOT BUILD_SHARED_LIBS)
+        set(PC_CFLAGS " -DJSTRM_STATIC") # see jstrm_export.h
     endif()
     foreach(pc jstrm jdom)
         configure_file(${pc}.pc.in ${CMAKE_CURRENT_BINARY_DIR}/${pc}.pc @ONLY)

@@ -1,0 +1,10 @@
+# Keep LF line endings in the repository and working tree on every platform:
+# the sources, docs, and test expectations are LF, and test/jsonts.sh must
+# stay LF to run.
+* text=auto eol=lf
+
+# Fuzz regression inputs are exact byte sequences: never convert them.
+test/fuzz/regress*/** binary
+
+*.png binary
+*.pdf binary

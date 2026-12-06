@@ -7,6 +7,6 @@ Name: jdom
 Description: JSON document tree (DOM) and writer, built on jstrm
 Version: @PC_VERSION@
 Requires: jstrm = @PC_VERSION@
-Cflags: -I${includedir}/jstrm
+Cflags: -I${includedir}/jstrm@PC_CFLAGS@
 Libs: -L${libdir} -ljdom
 Libs.private: @PC_LIBM@

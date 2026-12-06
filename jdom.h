@@ -27,6 +27,7 @@
 #include <stdint.h>
 
 #include "jstrm.h"
+#include "jstrm_export.h"
 
 /* ------------------------------------------------------------------ values */
 
@@ -68,58 +69,58 @@ struct jdom_member {
     struct jdom_value value;
 };
 
-enum jdom_type jdom_type(const struct jdom_value *v);
+JDOM_API enum jdom_type jdom_type(const struct jdom_value *v);
 
-bool jdom_is_null(const struct jdom_value *v);
-bool jdom_get_bool(const struct jdom_value *v, bool *out);
+JDOM_API bool jdom_is_null(const struct jdom_value *v);
+JDOM_API bool jdom_get_bool(const struct jdom_value *v, bool *out);
 /* Number conversions are exact or they fail: an integral double converts to
  * an integer if it is in range; any number converts to a double (integers
  * above 2^53 round). */
-bool jdom_get_int64(const struct jdom_value *v, int64_t *out);
-bool jdom_get_uint64(const struct jdom_value *v, uint64_t *out);
-bool jdom_get_double(const struct jdom_value *v, double *out);
+JDOM_API bool jdom_get_int64(const struct jdom_value *v, int64_t *out);
+JDOM_API bool jdom_get_uint64(const struct jdom_value *v, uint64_t *out);
+JDOM_API bool jdom_get_double(const struct jdom_value *v, double *out);
 /* significant digits of a parsed double (0-17), as reported by jstrm; 0 for a
  * double set by jdom_set_double; -1 if not a double */
-int jdom_double_precision(const struct jdom_value *v);
+JDOM_API int jdom_double_precision(const struct jdom_value *v);
 /* the string's bytes (NUL-terminated) and length; NULL if not a string. len may be NULL. */
-const char *jdom_get_string(const struct jdom_value *v, size_t *len);
+JDOM_API const char *jdom_get_string(const struct jdom_value *v, size_t *len);
 
-size_t jdom_array_size(const struct jdom_value *a);
-const struct jdom_value *jdom_array_get(const struct jdom_value *a, size_t i);
+JDOM_API size_t jdom_array_size(const struct jdom_value *a);
+JDOM_API const struct jdom_value *jdom_array_get(const struct jdom_value *a, size_t i);
 /* for (p = begin; p != end; ++p); both NULL if not an array */
-const struct jdom_value *jdom_array_begin(const struct jdom_value *a);
-const struct jdom_value *jdom_array_end(const struct jdom_value *a);
+JDOM_API const struct jdom_value *jdom_array_begin(const struct jdom_value *a);
+JDOM_API const struct jdom_value *jdom_array_end(const struct jdom_value *a);
 
-size_t jdom_object_size(const struct jdom_value *o);
+JDOM_API size_t jdom_object_size(const struct jdom_value *o);
 /* the member's value, or NULL; see JDOM_DUP_* for duplicated keys */
-const struct jdom_value *jdom_object_get(const struct jdom_value *o, const char *key);
-const struct jdom_value *jdom_object_getn(const struct jdom_value *o, const char *key,
-                                          size_t key_len);
+JDOM_API const struct jdom_value *jdom_object_get(const struct jdom_value *o, const char *key);
+JDOM_API const struct jdom_value *jdom_object_getn(const struct jdom_value *o, const char *key,
+                                                   size_t key_len);
 /* members in input order; both NULL if not an object */
-const struct jdom_member *jdom_object_begin(const struct jdom_value *o);
-const struct jdom_member *jdom_object_end(const struct jdom_value *o);
+JDOM_API const struct jdom_member *jdom_object_begin(const struct jdom_value *o);
+JDOM_API const struct jdom_member *jdom_object_end(const struct jdom_value *o);
 
 /*
  * JSON Pointer (RFC 6901): "" is the root; "/a/0/b~1c" is member a, element
  * 0, member "b/c" (~1 is /, ~0 is ~). Array indexes must be canonical
  * decimal; "-" is never found. A malformed pointer returns NULL.
  */
-const struct jdom_value *jdom_pointer(const struct jdom_value *root, const char *ptr);
-const struct jdom_value *jdom_pointern(const struct jdom_value *root, const char *ptr,
-                                       size_t len);
+JDOM_API const struct jdom_value *jdom_pointer(const struct jdom_value *root, const char *ptr);
+JDOM_API const struct jdom_value *jdom_pointern(const struct jdom_value *root, const char *ptr,
+                                                size_t len);
 
 /* --------------------------------------------------------------- documents */
 
 struct jdom_doc; /* opaque */
 
-const struct jdom_value *jdom_root(const struct jdom_doc *doc);
-size_t jdom_doc_index(const struct jdom_doc *doc);     /* 0, 1, 2, ... in the input */
-int jdom_doc_warnings(const struct jdom_doc *doc);     /* e.g. invalid UTF-8 replaced */
-size_t jdom_doc_memory(const struct jdom_doc *doc);    /* bytes of memory held */
-size_t jdom_doc_truncated(const struct jdom_doc *doc); /* containers a clone replaced */
+JDOM_API const struct jdom_value *jdom_root(const struct jdom_doc *doc);
+JDOM_API size_t jdom_doc_index(const struct jdom_doc *doc);     /* 0, 1, 2, ... in the input */
+JDOM_API int jdom_doc_warnings(const struct jdom_doc *doc);     /* e.g. invalid UTF-8 replaced */
+JDOM_API size_t jdom_doc_memory(const struct jdom_doc *doc);    /* bytes of memory held */
+JDOM_API size_t jdom_doc_truncated(const struct jdom_doc *doc); /* containers a clone replaced */
 /* Free an owned document (from jdom_parse, jdom_parse_all, jdom_clone, or
  * jdom_doc_new). Never free a borrowed one. NULL is ignored. */
-void jdom_doc_free(struct jdom_doc *doc);
+JDOM_API void jdom_doc_free(struct jdom_doc *doc);
 
 /* ----------------------------------------------------------------- cloning */
 
@@ -133,14 +134,14 @@ void jdom_doc_free(struct jdom_doc *doc);
  * jdom_doc_truncated counts the replacements. Returns NULL if v is NULL or
  * memory runs out.
  */
-struct jdom_doc *jdom_clone(const struct jdom_value *v, unsigned max_depth);
+JDOM_API struct jdom_doc *jdom_clone(const struct jdom_value *v, unsigned max_depth);
 
 /* true for a null that a clone put in place of a container */
-bool jdom_is_truncated(const struct jdom_value *v);
+JDOM_API bool jdom_is_truncated(const struct jdom_value *v);
 /* the type a truncated null replaced (JDOM_ARRAY or JDOM_OBJECT), else
  * JDOM_MISSING; jdom_truncated_size gives its element or member count */
-enum jdom_type jdom_truncated_type(const struct jdom_value *v);
-size_t jdom_truncated_size(const struct jdom_value *v);
+JDOM_API enum jdom_type jdom_truncated_type(const struct jdom_value *v);
+JDOM_API size_t jdom_truncated_size(const struct jdom_value *v);
 
 /* ----------------------------------------------------------------- options */
 
@@ -179,7 +180,7 @@ struct jdom_error {
     char message[96];
 };
 
-const char *jdom_strerror(int code); /* also covers jstrm's codes */
+JDOM_API const char *jdom_strerror(int code); /* also covers jstrm's codes */
 
 /* ------------------------------------------------------------------ parser */
 
@@ -228,16 +229,16 @@ struct jdom_parser {
     struct jdom_error error;
 };
 
-void jdom_parser_init(struct jdom_parser *p, unsigned flags, jdom_document_cb cb, void *cargo);
-void jdom_parser_set_max_string(struct jdom_parser *p, size_t max_bytes);
-void jdom_parser_set_max_depth(struct jdom_parser *p, unsigned max_depth);
-bool jdom_parser_update(struct jdom_parser *p, const char *input, size_t sz);
+JDOM_API void jdom_parser_init(struct jdom_parser *p, unsigned flags, jdom_document_cb cb, void *cargo);
+JDOM_API void jdom_parser_set_max_string(struct jdom_parser *p, size_t max_bytes);
+JDOM_API void jdom_parser_set_max_depth(struct jdom_parser *p, unsigned max_depth);
+JDOM_API bool jdom_parser_update(struct jdom_parser *p, const char *input, size_t sz);
 /* always call: finishes parsing and frees the parser's memory */
-bool jdom_parser_finish(struct jdom_parser *p);
+JDOM_API bool jdom_parser_finish(struct jdom_parser *p);
 /* the first fatal error (code 0 if none) */
-const struct jdom_error *jdom_parser_error(const struct jdom_parser *p);
-size_t jdom_parser_documents(const struct jdom_parser *p); /* delivered to the callback */
-size_t jdom_parser_skipped(const struct jdom_parser *p);   /* lines dropped (JSTRM_RECOVER_LINES) */
+JDOM_API const struct jdom_error *jdom_parser_error(const struct jdom_parser *p);
+JDOM_API size_t jdom_parser_documents(const struct jdom_parser *p); /* delivered to the callback */
+JDOM_API size_t jdom_parser_skipped(const struct jdom_parser *p);   /* lines dropped (JSTRM_RECOVER_LINES) */
 
 /* --------------------------------------------------------- blocking wrappers */
 
@@ -246,15 +247,15 @@ size_t jdom_parser_skipped(const struct jdom_parser *p);   /* lines dropped (JST
  * JSON Lines flags are rejected (jdom_err_flags). Returns an owned document,
  * or NULL with *err filled in (err may be NULL).
  */
-struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags, struct jdom_error *err);
+JDOM_API struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags, struct jdom_error *err);
 
 /*
  * Parse a buffer of any number of documents (JSTRM_MULTI_VALUE is implied),
  * appending an owned document for each to *docs. On failure the documents
  * completed before the error are still appended; the caller frees them all.
  */
-bool jdom_parse_all(const char *json, size_t sz, unsigned flags, jdom_doc_ptr_vector *docs,
-                    struct jdom_error *err);
+JDOM_API bool jdom_parse_all(const char *json, size_t sz, unsigned flags, jdom_doc_ptr_vector *docs,
+                             struct jdom_error *err);
 
 /* ------------------------------------------------------- modifying documents */
 
@@ -282,47 +283,47 @@ bool jdom_parse_all(const char *json, size_t sz, unsigned flags, jdom_doc_ptr_ve
 /* A new owned document whose root is null. flags may be 0 or
  * JDOM_DUP_KEEP_FIRST (objects created in it look up the first occurrence of
  * a duplicated key); anything else returns NULL, as running out of memory does. */
-struct jdom_doc *jdom_doc_new(unsigned flags);
+JDOM_API struct jdom_doc *jdom_doc_new(unsigned flags);
 
 /* v as a modifiable pointer, if doc is owned and v belongs to it (its root,
  * or a value stored in its memory); otherwise NULL. */
-struct jdom_value *jdom_mut(struct jdom_doc *doc, const struct jdom_value *v);
+JDOM_API struct jdom_value *jdom_mut(struct jdom_doc *doc, const struct jdom_value *v);
 
 /* Setters replace whatever v held. */
-bool jdom_set_null(struct jdom_doc *doc, struct jdom_value *v);
-bool jdom_set_bool(struct jdom_doc *doc, struct jdom_value *v, bool b);
-bool jdom_set_int64(struct jdom_doc *doc, struct jdom_value *v, int64_t i);
+JDOM_API bool jdom_set_null(struct jdom_doc *doc, struct jdom_value *v);
+JDOM_API bool jdom_set_bool(struct jdom_doc *doc, struct jdom_value *v, bool b);
+JDOM_API bool jdom_set_int64(struct jdom_doc *doc, struct jdom_value *v, int64_t i);
 /* stores a JDOM_INT if u fits int64_t */
-bool jdom_set_uint64(struct jdom_doc *doc, struct jdom_value *v, uint64_t u);
+JDOM_API bool jdom_set_uint64(struct jdom_doc *doc, struct jdom_value *v, uint64_t u);
 /* no recorded precision: written in the shortest form that reads back exactly */
-bool jdom_set_double(struct jdom_doc *doc, struct jdom_value *v, double d);
+JDOM_API bool jdom_set_double(struct jdom_doc *doc, struct jdom_value *v, double d);
 /* copies len bytes, which must be valid UTF-8 (NUL is allowed); s may be NULL if len is 0 */
-bool jdom_set_string(struct jdom_doc *doc, struct jdom_value *v, const char *s, size_t len);
-bool jdom_set_array(struct jdom_doc *doc, struct jdom_value *v);  /* empty */
-bool jdom_set_object(struct jdom_doc *doc, struct jdom_value *v); /* empty */
+JDOM_API bool jdom_set_string(struct jdom_doc *doc, struct jdom_value *v, const char *s, size_t len);
+JDOM_API bool jdom_set_array(struct jdom_doc *doc, struct jdom_value *v);  /* empty */
+JDOM_API bool jdom_set_object(struct jdom_doc *doc, struct jdom_value *v); /* empty */
 /* a deep copy of src, which may be in any document, including doc itself or inside v */
-bool jdom_set_copy(struct jdom_doc *doc, struct jdom_value *v, const struct jdom_value *src);
+JDOM_API bool jdom_set_copy(struct jdom_doc *doc, struct jdom_value *v, const struct jdom_value *src);
 
 /* Arrays. The new element is null, ready for a setter. */
-struct jdom_value *jdom_array_append(struct jdom_doc *doc, struct jdom_value *a);
-struct jdom_value *jdom_array_insert(struct jdom_doc *doc, struct jdom_value *a, size_t i);
-bool jdom_array_remove(struct jdom_doc *doc, struct jdom_value *a, size_t i);
+JDOM_API struct jdom_value *jdom_array_append(struct jdom_doc *doc, struct jdom_value *a);
+JDOM_API struct jdom_value *jdom_array_insert(struct jdom_doc *doc, struct jdom_value *a, size_t i);
+JDOM_API bool jdom_array_remove(struct jdom_doc *doc, struct jdom_value *a, size_t i);
 
 /* Objects. Keys are copied and must be valid UTF-8. */
 /* the value of the member jdom_object_get would find, or else a new null member */
-struct jdom_value *jdom_object_put(struct jdom_doc *doc, struct jdom_value *o, const char *key);
-struct jdom_value *jdom_object_putn(struct jdom_doc *doc, struct jdom_value *o, const char *key,
-                                    size_t key_len);
+JDOM_API struct jdom_value *jdom_object_put(struct jdom_doc *doc, struct jdom_value *o, const char *key);
+JDOM_API struct jdom_value *jdom_object_putn(struct jdom_doc *doc, struct jdom_value *o, const char *key,
+                                             size_t key_len);
 /* always a new null member, even if the key is present */
-struct jdom_value *jdom_object_add(struct jdom_doc *doc, struct jdom_value *o, const char *key);
-struct jdom_value *jdom_object_addn(struct jdom_doc *doc, struct jdom_value *o, const char *key,
-                                    size_t key_len);
+JDOM_API struct jdom_value *jdom_object_add(struct jdom_doc *doc, struct jdom_value *o, const char *key);
+JDOM_API struct jdom_value *jdom_object_addn(struct jdom_doc *doc, struct jdom_value *o, const char *key,
+                                             size_t key_len);
 /* removes every member with this key; returns how many there were */
-size_t jdom_object_remove(struct jdom_doc *doc, struct jdom_value *o, const char *key);
-size_t jdom_object_removen(struct jdom_doc *doc, struct jdom_value *o, const char *key,
-                           size_t key_len);
+JDOM_API size_t jdom_object_remove(struct jdom_doc *doc, struct jdom_value *o, const char *key);
+JDOM_API size_t jdom_object_removen(struct jdom_doc *doc, struct jdom_value *o, const char *key,
+                                    size_t key_len);
 /* removes the i-th member, in iteration order */
-bool jdom_object_remove_at(struct jdom_doc *doc, struct jdom_value *o, size_t i);
+JDOM_API bool jdom_object_remove_at(struct jdom_doc *doc, struct jdom_value *o, size_t i);
 
 /* ------------------------------------------------------------------ writer */
 
@@ -368,11 +369,11 @@ typedef bool (*jdom_write_cb)(void *cargo, const char *bytes, size_t n);
  * possible with JDOM_WRITE_SORT_KEYS or very deep trees), or a NaN or
  * infinity met JDOM_WRITE_NONFINITE_ERROR.
  */
-bool jdom_write(const struct jdom_value *v, unsigned flags, jdom_write_cb out, void *cargo);
+JDOM_API bool jdom_write(const struct jdom_value *v, unsigned flags, jdom_write_cb out, void *cargo);
 
 /* Write v to a NUL-terminated string; free it with jdom_free. NULL on failure. */
-char *jdom_write_string(const struct jdom_value *v, unsigned flags, size_t *len);
-void jdom_free(void *p);
+JDOM_API char *jdom_write_string(const struct jdom_value *v, unsigned flags, size_t *len);
+JDOM_API void jdom_free(void *p);
 
 /*
  * The streaming writer: JSON from calls, with no tree. It checks the
@@ -409,22 +410,22 @@ struct jdom_writer {
     char buf[JDOM_WRITER_BUFFER];
 };
 
-void jdom_writer_init(struct jdom_writer *w, unsigned flags, jdom_write_cb out, void *cargo);
-bool jdom_writer_begin_array(struct jdom_writer *w);
-bool jdom_writer_end_array(struct jdom_writer *w);
-bool jdom_writer_begin_object(struct jdom_writer *w);
-bool jdom_writer_end_object(struct jdom_writer *w);
-bool jdom_writer_key(struct jdom_writer *w, const char *key, size_t len);
-bool jdom_writer_null(struct jdom_writer *w);
-bool jdom_writer_bool(struct jdom_writer *w, bool b);
-bool jdom_writer_int64(struct jdom_writer *w, int64_t i);
-bool jdom_writer_uint64(struct jdom_writer *w, uint64_t u);
-bool jdom_writer_double(struct jdom_writer *w, double d);
-bool jdom_writer_string(struct jdom_writer *w, const char *s, size_t len);
+JDOM_API void jdom_writer_init(struct jdom_writer *w, unsigned flags, jdom_write_cb out, void *cargo);
+JDOM_API bool jdom_writer_begin_array(struct jdom_writer *w);
+JDOM_API bool jdom_writer_end_array(struct jdom_writer *w);
+JDOM_API bool jdom_writer_begin_object(struct jdom_writer *w);
+JDOM_API bool jdom_writer_end_object(struct jdom_writer *w);
+JDOM_API bool jdom_writer_key(struct jdom_writer *w, const char *key, size_t len);
+JDOM_API bool jdom_writer_null(struct jdom_writer *w);
+JDOM_API bool jdom_writer_bool(struct jdom_writer *w, bool b);
+JDOM_API bool jdom_writer_int64(struct jdom_writer *w, int64_t i);
+JDOM_API bool jdom_writer_uint64(struct jdom_writer *w, uint64_t u);
+JDOM_API bool jdom_writer_double(struct jdom_writer *w, double d);
+JDOM_API bool jdom_writer_string(struct jdom_writer *w, const char *s, size_t len);
 /* a whole tree (or subtree) as one value */
-bool jdom_writer_value(struct jdom_writer *w, const struct jdom_value *v);
+JDOM_API bool jdom_writer_value(struct jdom_writer *w, const struct jdom_value *v);
 /* Flush and free. True if exactly one complete value was written and every
  * call succeeded. */
-bool jdom_writer_finish(struct jdom_writer *w);
+JDOM_API bool jdom_writer_finish(struct jdom_writer *w);
 
 #endif

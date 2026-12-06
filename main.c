@@ -1,17 +1,14 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Brian Hamon
  */
-#include <alloca.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <getopt.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "jstrm.h"
+#include "prog_util.h"
 
 static bool progress_counter = false;
 static bool verbose = false;
@@ -87,18 +84,22 @@ static bool parse_flags(const char *arg, unsigned *flags)
 static bool do_fd(const struct jstrm_sax *sax, new_sax_context_fn new_ctx,
                   dump_sax_context_fn dump_fn, size_t bufsize, int fd)
 {
-    char *buf = (char *)alloca(bufsize);
-    ssize_t nbr_of_bytes;
+    char *buf = (char *)malloc(bufsize);
+    ptrdiff_t nbr_of_bytes;
     struct jstrm jstrm;
     void *cargo = NULL;
     size_t total_bytes = 0;
     bool ok = false;
+    if (buf == NULL) {
+        fprintf(stderr, "out of memory\n");
+        return false;
+    }
     if (new_ctx) {
         cargo = (*new_ctx)(compact_output);
     }
     jstrm_init(&jstrm, sax, cargo, parser_flags);
     do {
-        nbr_of_bytes = read(fd, buf, bufsize);
+        nbr_of_bytes = prog_read(fd, buf, bufsize);
         if (nbr_of_bytes < 0) {
             fprintf(stderr, "\nerror reading stdin\n%s\n", strerror(errno));
             break;
@@ -119,6 +120,7 @@ static bool do_fd(const struct jstrm_sax *sax, new_sax_context_fn new_ctx,
     } while (ok && nbr_of_bytes != 0);
     /* always call jstrm_finish: it releases the parser's memory, even after an error */
     ok = jstrm_finish(&jstrm) && ok;
+    free(buf);
     if (!ok) {
         printf("\n"); /* end any partial output */
     }
@@ -141,13 +143,13 @@ static bool do_one(const struct jstrm_sax *sax, new_sax_context_fn new_ctx,
     char *pathbuf=NULL;
     size_t pathbuf_sz;
     int fd;
-    fd = open(fname, O_EXCL | O_RDONLY);
+    fd = prog_open(fname);
     if (fd < 0) {
         pathbuf_sz = sizeof(test_dir) + strlen(fname) + 1;
         pathbuf = (char*)malloc(pathbuf_sz);
         if (pathbuf != NULL) {
             if (snprintf(pathbuf, pathbuf_sz, "%s/%s", test_dir, fname) == (int)pathbuf_sz - 1) {
-                fd = open(pathbuf, O_EXCL | O_RDONLY);
+                fd = prog_open(pathbuf);
             }
         }
     }
@@ -155,7 +157,7 @@ static bool do_one(const struct jstrm_sax *sax, new_sax_context_fn new_ctx,
         fprintf(stderr, "failed to open %s\n%s\n", fname, strerror(errno));
     } else {
         result = do_fd(sax, new_ctx, dump_fn, bufsize, fd);
-        close(fd);
+        prog_close(fd);
     }
     free(pathbuf);
     return result;
@@ -174,15 +176,17 @@ int main(int argc, char *argv[])
     size_t bufsize = 4096;
     char *endp;
     unsigned long long tmp;
+    struct prog_opt st = PROG_OPT_INIT;
 
-    while ((opt = getopt(argc, argv, ":s:b:x:Pvp")) != -1) {
+    prog_binary_stdio();
+    while ((opt = prog_getopt(argc, argv, ":s:b:x:Pvp", &st)) != -1) {
         switch (opt) {
             case 's':
-                sax_name = optarg;
+                sax_name = st.arg;
                 break;
             case 'b':
-                tmp = strtoul(optarg, &endp, 0);
-                if (*optarg != 0 && *endp == 0) {
+                tmp = strtoul(st.arg, &endp, 0);
+                if (*st.arg != 0 && *endp == 0) {
                     bufsize = tmp;
                 } else {
                     fprintf(stderr,
@@ -190,7 +194,7 @@ int main(int argc, char *argv[])
                 }
                 break;
             case 'x':
-                if (!parse_flags(optarg, &parser_flags)) {
+                if (!parse_flags(st.arg, &parser_flags)) {
                     exit(EXIT_FAILURE);
                 }
                 break;
@@ -234,11 +238,11 @@ int main(int argc, char *argv[])
     }
 
     bool ok = false;
-    if ((argc - optind == 1) && (strcmp(argv[optind], "-") == 0)) {
+    if ((argc - st.ind == 1) && (strcmp(argv[st.ind], "-") == 0)) {
         ok = do_stdin(si->sax, si->new_sax_context, si->dump_sax_context, bufsize);
     } else {
         int i;
-        for (i = optind; i < argc; ++i) {
+        for (i = st.ind; i < argc; ++i) {
             if (verbose) {
                 fprintf(stderr, "==== %s ====\n", argv[i]);
             }

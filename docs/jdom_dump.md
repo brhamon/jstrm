@@ -2,7 +2,14 @@
 
 `jdom_dump` reads JSON, parses it with [jdom](jdom.md), and writes each
 document back out as JSON, one per line. You can use it to check, reformat, or
-normalize JSON, or to see what jdom makes of an input. `make` builds it.
+normalize JSON, or to see what jdom makes of an input. `make` builds it, and
+so does CMake, on Windows as well.
+
+The examples use a POSIX shell. On Windows, put the JSON in a file and pass
+its name, or redirect it with `<`. Command Prompt passes single quotes
+through as text, and Windows PowerShell 5.1 re-encodes piped text (see
+[Windows](../README.md#windows)). Input and output are bytes on every
+platform: CRLF input works, and output uses LF unless you give `-w crlf`.
 
 ## Usage
 
@@ -12,7 +19,7 @@ jdom_dump [-p] [-i indent] [-a] [-w option,...] [-q] [-b bufsize] [-x flag,...]
 ```
 
 It reads `FILE`, or standard input if you give `-` or no file. It handles only
-one file per run.
+one file per run. Options come before the file name.
 
 | Option | Effect |
 |---|---|

@@ -19,6 +19,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "jstrm_export.h"
 #include "jstrm_vectors.h"
 
 /*
@@ -244,17 +245,17 @@ enum {
  * flags is 0 for strict RFC 8259, or a combination of the JSTRM_* flags above.
  * A top-level scalar is delivered when it ends, just before end_document_cb.
  */
-void jstrm_init(struct jstrm *self, const struct jstrm_sax *vtab, void *cargo,
-                unsigned flags);
-bool jstrm_update(struct jstrm *self, const char *input, size_t input_sz);
-bool jstrm_finish(struct jstrm *self);
+JSTRM_API void jstrm_init(struct jstrm *self, const struct jstrm_sax *vtab, void *cargo,
+                          unsigned flags);
+JSTRM_API bool jstrm_update(struct jstrm *self, const char *input, size_t input_sz);
+JSTRM_API bool jstrm_finish(struct jstrm *self);
 
 /*
  * Limit the length in bytes of any one string or key (default
  * JSTRM_DEFAULT_MAX_STRING); longer ones are a fatal jstrm_err_str_too_long.
  * Pass SIZE_MAX for no limit. Call after jstrm_init and before jstrm_update.
  */
-void jstrm_set_max_string(struct jstrm *self, size_t max_bytes);
+JSTRM_API void jstrm_set_max_string(struct jstrm *self, size_t max_bytes);
 
 /*
  * Limit how deeply arrays and objects may nest (default
@@ -263,11 +264,11 @@ void jstrm_set_max_string(struct jstrm *self, size_t max_bytes);
  * other than memory (the stack takes about 2 bytes per level beyond the first
  * 32). Call after jstrm_init and before jstrm_update.
  */
-void jstrm_set_max_depth(struct jstrm *self, unsigned max_depth);
+JSTRM_API void jstrm_set_max_depth(struct jstrm *self, unsigned max_depth);
 
-int jstrm_errors(const struct jstrm *self);   /* fatal errors so far (0 or 1) */
-int jstrm_warnings(const struct jstrm *self); /* recoverable errors so far */
-size_t jstrm_documents(const struct jstrm *self); /* complete top-level values so far */
+JSTRM_API int jstrm_errors(const struct jstrm *self);   /* fatal errors so far (0 or 1) */
+JSTRM_API int jstrm_warnings(const struct jstrm *self); /* recoverable errors so far */
+JSTRM_API size_t jstrm_documents(const struct jstrm *self); /* complete top-level values so far */
 
 /*
  * The position of the character being processed: its absolute byte offset
@@ -275,23 +276,31 @@ size_t jstrm_documents(const struct jstrm *self); /* complete top-level values s
  * e.g. to report an error the client detects; for a key it is the position
  * of the : that delivered the key. Any pointer may be NULL.
  */
-void jstrm_position(const struct jstrm *self, size_t *ofs, size_t *line, size_t *col);
-const char *jstrm_state_name(const struct jstrm *self);
-const char *jstrm_strerror(int err);
+JSTRM_API void jstrm_position(const struct jstrm *self, size_t *ofs, size_t *line, size_t *col);
+JSTRM_API const char *jstrm_state_name(const struct jstrm *self);
+JSTRM_API const char *jstrm_strerror(int err);
 
 /* The version of the library actually linked, which may differ from the
  * JSTRM_VERSION the program was compiled with: e.g. "0.2.0" and 200. */
-const char *jstrm_version_string(void);
-unsigned jstrm_version(void);
+JSTRM_API const char *jstrm_version_string(void);
+JSTRM_API unsigned jstrm_version(void);
 
 /*
  * Utility: convert UTF-8 input into the body of a JSON string literal
  * (without the surrounding quotes), escaping as needed; non-ASCII is written
  * as \uXXXX escapes. Invalid UTF-8 becomes �. On success *output is a
- * NUL-terminated string the caller must free(). Returns false only if memory
- * could not be allocated.
+ * NUL-terminated string the caller must release with jstrm_free. Returns false
+ * only if memory could not be allocated.
  */
-bool jstrm_utf8_to_json_string(char **output, size_t *output_sz, const char *input,
-                             size_t input_sz);
+JSTRM_API bool jstrm_utf8_to_json_string(char **output, size_t *output_sz, const char *input,
+                                       size_t input_sz);
+
+/*
+ * Release memory that jstrm returned to the caller (jstrm_utf8_to_json_string).
+ * Use it rather than free(): it matches the allocator jstrm was built with
+ * (JSTRM_FREE), and on Windows a DLL and its user may each have their own C
+ * runtime. p may be NULL.
+ */
+JSTRM_API void jstrm_free(void *p);
 
 #endif

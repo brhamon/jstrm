@@ -48,10 +48,12 @@ NaN/Infinity, and the rest of JSON5.
 
 ## Building
 
-Requirements: a C11 compiler (gcc or clang) and make or CMake 3.14+, on
-Linux or another POSIX system. The libraries use only standard C11 and the C library; numbers
-are converted with `strtod_l` where the C library has it (glibc, macOS, the
-BSDs, and `_strtod_l` with MSVC), and otherwise with `strtod` (see
+Requirements: a C11 compiler and make or CMake 3.14+. On Linux and other
+POSIX systems, use gcc or clang with either build. On Windows, use MSVC or
+clang-cl with CMake (see [Windows](#windows)). The libraries use only
+standard C11 and the C library; numbers are converted with `strtod_l` where
+the C library has it (glibc, macOS, the BSDs, and `_strtod_l` with MSVC), and
+otherwise with `strtod` (see
 [Numbers and locales](docs/jstrm.md#numbers-and-locales)).
 
 ```sh
@@ -73,13 +75,24 @@ cmake --install build --prefix /usr/local
 |---|---|---|
 | `BUILD_SHARED_LIBS` | `OFF` | shared libraries (`libjstrm.so.0.2`; the soname carries the minor version until 1.0) |
 | `JSTRM_BUILD_TESTS` | `ON`* | the unit tests, for `ctest` |
-| `JSTRM_BUILD_TOOLS` | `ON`* | `jdom_dump` and the demo programs (POSIX only) |
+| `JSTRM_BUILD_TOOLS` | `ON`* | `jdom_dump` and the demo programs |
 | `JSTRM_INSTALL` | `ON`* | install rules |
-| `JSTRM_SANITIZE` | `OFF` | build the tests with AddressSanitizer and UBSan |
+| `JSTRM_SANITIZE` | `OFF` | build the unit tests with AddressSanitizer and UBSan (MSVC: AddressSanitizer only; clang-cl: not supported) |
 | `JSTRM_WERROR` | `OFF` | treat warnings as errors |
 
 \* `OFF` when jstrm is included in another project with `add_subdirectory`
 or `FetchContent`, so only the libraries are built.
+
+`CMakePresets.json` (CMake 3.25+) names the usual configurations. Each one
+builds in `out/build/<preset>` with warnings as errors:
+
+```sh
+cmake --preset linux-debug           # also linux-release, linux-release-shared
+cmake --build --preset linux-debug
+ctest --preset linux-debug
+```
+
+`cmake --list-presets` shows the presets for your platform.
 
 The install puts the headers in `include/jstrm`, and installs CMake package
 files and pkg-config files. In another CMake project:
@@ -103,7 +116,8 @@ cc -std=c11 myprog.c $(pkg-config --static --cflags --libs jdom)   # static libr
 cc -std=c11 myprog.c $(pkg-config --cflags --libs jdom)            # shared (CMake install)
 ```
 
-`--static` adds `-lm`, which static linking needs.
+`--static` adds `-lm`, which static linking needs. The pkg-config files of a
+static CMake build also add `-DJSTRM_STATIC` (see [Windows](#windows)).
 
 ### Without installing
 
@@ -115,6 +129,83 @@ cc -std=c11 -I path/to/jstrm myprog.c path/to/jstrm/libjdom.a path/to/jstrm/libj
 ```
 
 A program that uses only jstrm needs only `libjstrm.a`.
+
+### Windows
+
+Windows builds use CMake with MSVC or clang-cl. They are tested on x64 with
+Visual Studio 2026 (MSVC 14.52 and its clang-cl), for static libraries and
+DLLs, in Debug and Release. The libraries, the tests, and the programs all
+build and pass there, with no warnings at `/W4`. mingw-w64 and other
+architectures are not tested.
+
+**In Visual Studio**, open the folder (File > Open > Folder). Visual Studio
+reads `CMakePresets.json`; choose a configuration from the toolbar, build with
+Build > Build All, and run the tests from Test Explorer.
+
+| Preset | Builds |
+|---|---|
+| `x64-debug`, `x64-release` | MSVC, static libraries |
+| `x64-debug-dll`, `x64-release-dll` | MSVC, DLLs |
+| `x64-asan` | MSVC Debug, unit tests with AddressSanitizer |
+| `x64-clang-debug`, `x64-clang-release` | clang-cl, static libraries |
+
+**From the command line**, use a Developer PowerShell (or Developer Command
+Prompt) for Visual Studio, so the compiler is on the path:
+
+```powershell
+cmake --preset x64-release
+cmake --build --preset x64-release
+ctest --preset x64-release
+cmake --install out/build/x64-release --prefix C:/libs/jstrm
+```
+
+Without presets, `cmake -S . -B build -G Ninja` and the commands in
+[CMake](#cmake) work too. So does the Visual Studio generator, with a CMake
+new enough to know Visual Studio 2026 (the copy that comes with Visual
+Studio is): `cmake -S . -B build -G "Visual Studio 18 2026"`, then
+`cmake --build build --config Release` and
+`ctest --test-dir build -C Release`. If a separately installed CMake comes
+first on your `PATH`, the developer shell runs that one instead.
+
+**Static libraries or DLLs.** The libraries are static unless
+`BUILD_SHARED_LIBS` is `ON`. The DLLs, `jstrm.dll` and `jdom.dll`, export
+only the documented API; link their import libraries, `jstrm.lib` and
+`jdom.lib`. A program that links the *static* libraries must define
+`JSTRM_STATIC` before including the headers; otherwise the headers declare
+the functions as DLL imports. CMake's `jstrm::jstrm` and `jstrm::jdom`
+targets, and the pkg-config files of a static build, define it for you. In a
+Visual Studio project that you set up by hand, add `JSTRM_STATIC` under
+C/C++ > Preprocessor > Preprocessor Definitions. A program that uses the
+DLLs needs them at run time, in its own directory or on `PATH`.
+
+**Freeing memory.** Release what the libraries return with their functions:
+`jdom_free` for `jdom_write_string`, `jstrm_free` for
+`jstrm_utf8_to_json_string`, and `jdom_doc_free` for documents. Don't use
+`free`: a DLL and the program using it can each have their own C runtime (a
+Debug program with a Release DLL, for example), and memory allocated by one
+can't be freed by the other.
+
+**Line endings.** Input with Windows (CRLF) line endings parses the same as
+LF input, including JSON Lines and error positions: only LF ends a line,
+and CR is whitespace. The writer writes LF unless you ask for CRLF
+(`JDOM_WRITE_CRLF`, or `jdom_dump -w crlf`). The programs read and write
+bytes unchanged, so their output is the same as on Linux.
+
+**Shells.** The examples in this README and in
+[docs/jdom_dump.md](docs/jdom_dump.md) use a POSIX shell. In Command Prompt,
+single quotes are passed to the program as part of the text, so put the
+JSON in a file and pass its name, or redirect it with `<`. Windows PowerShell
+5.1 re-encodes text it pipes into a program, which damages non-ASCII
+characters, so pass a file name there too.
+
+```bat
+jdom_dump -p config.json
+jdom_dump -x jsonl < records.jsonl
+```
+
+**Linux only.** UBSan, fuzzing, `make test-locale`, and the JSONTestSuite
+runner need the Makefile and a POSIX shell. The decimal-comma locale tests do
+run on Windows, as part of the unit tests.
 
 ## jstrm in brief
 
@@ -263,7 +354,8 @@ main [-s minimal|flatten] [-b bufsize] [-x flag,...] [-p] [-v] [-P] FILE...|-
 
 See [docs/jdom_dump.md](docs/jdom_dump.md) for more about `jdom_dump`. Both exit
 with 0 if the input parsed and 1 if it didn't. `jdom_dump` exits
-with 2 for a usage error.
+with 2 for a usage error. Options come before file names. The examples use a
+POSIX shell; on Windows, see [Shells](#windows).
 
 ```sh
 $ echo '{"a":[1,2.50,"x"]}' | ./jdom_dump -p
@@ -290,6 +382,18 @@ $ printf '{"ok":1}\n{"bad":}\n[2]\n' | ./jdom_dump -x recover
 | `make fuzz` / `make fuzz-jdom` | libFuzzer (needs clang); `FUZZ_TIME`, `FUZZ_JOBS`, `FUZZ_SEEDS` |
 | `make fuzz-replay` / `make fuzz-jdom-replay` | rerun the saved corpus and regression inputs with any compiler |
 | `make int_vector_test` | the vector container tests |
+| `ctest --test-dir build` or `ctest --preset P` | with CMake, on any platform: `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), and a `jdom_dump` check |
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs
+these on every push to `main` and every pull request:
+
+- **Windows:** every Windows preset (MSVC and clang-cl, static and DLL,
+  AddressSanitizer).
+- **Linux, CMake:** gcc and clang with ASan and UBSan, and a shared-library
+  build.
+- **Linux, Makefile:** with gcc and clang, `make test`, `make test-locale`,
+  the fuzz replays, and `make jsonts`, with the `i_` results compared against
+  the expected results file.
 
 The expected JSONTestSuite results are in
 [notes/JSONTestSuite.results.txt](notes/JSONTestSuite.results.txt). The
@@ -305,7 +409,10 @@ doesn't allow.
 | `jdom.h`, `jdom.c` | the DOM |
 | `jstrm_alloc.h`, `jdom_alloc.h` | allocation hooks (see [Memory](docs/jstrm.md#memory)) |
 | `vector.h`, `*_vectors.[ch]` | type-safe growable arrays generated by macros |
+| `compatibility.h` | compiler portability macros (`UNUSED`) |
+| `jstrm_export.h` | `JSTRM_API`/`JDOM_API`: DLL export/import and symbol visibility |
 | `jdom_dump.c`, `main.c`, `minimal.c`, `flatten.c`, `example.c` | programs |
+| `prog_util.h` | the programs' portability helpers (options, binary I/O); not installed |
 | `Makefile`, `CMakeLists.txt`, `cmake/`, `*.pc.in` | the builds, CMake package and pkg-config templates |
 | `test/` | unit tests, JSONTestSuite runner, fuzz harnesses |
 | `notes/` | design notes, test results, reference material |

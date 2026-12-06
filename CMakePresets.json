@@ -1,0 +1,127 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "installDir": "${sourceDir}/out/install/${presetName}",
+      "cacheVariables": {
+        "JSTRM_WERROR": "ON"
+      }
+    },
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "inherits": "base",
+      "description": "Visual Studio's x64 toolchain (open the folder in Visual Studio, or run from a Developer PowerShell)",
+      "architecture": { "value": "x64", "strategy": "external" },
+      "cacheVariables": { "CMAKE_C_COMPILER": "cl" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": { "hostOS": [ "Windows" ] }
+      }
+    },
+    {
+      "name": "x64-debug",
+      "displayName": "x64 Debug (MSVC)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "x64-release",
+      "displayName": "x64 Release (MSVC)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "x64-debug-dll",
+      "displayName": "x64 Debug, DLLs (MSVC)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "BUILD_SHARED_LIBS": "ON" }
+    },
+    {
+      "name": "x64-release-dll",
+      "displayName": "x64 Release, DLLs (MSVC)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "BUILD_SHARED_LIBS": "ON" }
+    },
+    {
+      "name": "x64-asan",
+      "displayName": "x64 Debug, AddressSanitizer (MSVC)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "JSTRM_SANITIZE": "ON" }
+    },
+    {
+      "name": "x64-clang-debug",
+      "displayName": "x64 Debug (clang-cl)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_C_COMPILER": "clang-cl" }
+    },
+    {
+      "name": "x64-clang-release",
+      "displayName": "x64 Release (clang-cl)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_C_COMPILER": "clang-cl" }
+    },
+    {
+      "name": "linux-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": { "hostOS": [ "Linux" ] }
+      }
+    },
+    {
+      "name": "linux-debug",
+      "displayName": "Linux Debug, ASan + UBSan",
+      "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "JSTRM_SANITIZE": "ON" }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux Release",
+      "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "linux-release-shared",
+      "displayName": "Linux Release, shared libraries",
+      "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "BUILD_SHARED_LIBS": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "x64-debug", "configurePreset": "x64-debug" },
+    { "name": "x64-release", "configurePreset": "x64-release" },
+    { "name": "x64-debug-dll", "configurePreset": "x64-debug-dll" },
+    { "name": "x64-release-dll", "configurePreset": "x64-release-dll" },
+    { "name": "x64-asan", "configurePreset": "x64-asan" },
+    { "name": "x64-clang-debug", "configurePreset": "x64-clang-debug" },
+    { "name": "x64-clang-release", "configurePreset": "x64-clang-release" },
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "linux-release-shared", "configurePreset": "linux-release-shared" }
+  ],
+  "testPresets": [
+    {
+      "name": "test-base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    { "name": "x64-debug", "inherits": "test-base", "configurePreset": "x64-debug" },
+    { "name": "x64-release", "inherits": "test-base", "configurePreset": "x64-release" },
+    { "name": "x64-debug-dll", "inherits": "test-base", "configurePreset": "x64-debug-dll" },
+    { "name": "x64-release-dll", "inherits": "test-base", "configurePreset": "x64-release-dll" },
+    { "name": "x64-asan", "inherits": "test-base", "configurePreset": "x64-asan" },
+    { "name": "x64-clang-debug", "inherits": "test-base", "configurePreset": "x64-clang-debug" },
+    { "name": "x64-clang-release", "inherits": "test-base", "configurePreset": "x64-clang-release" },
+    { "name": "linux-debug", "inherits": "test-base", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "inherits": "test-base", "configurePreset": "linux-release" },
+    { "name": "linux-release-shared", "inherits": "test-base", "configurePreset": "linux-release-shared" }
+  ]
+}

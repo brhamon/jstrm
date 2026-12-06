@@ -48,12 +48,14 @@ dots: state.dot.pdf state.dot.png
 $(LIB): $(LIB_OBJECTS)
 	$(AR) rcs $@ $^
 
-$(LIB_OBJECTS) $(OBJECTS) example.o: jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+$(OBJECTS) example.o jdom_dump.o: prog_util.h
+
+$(LIB_OBJECTS) $(OBJECTS) example.o: jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h
 
 $(JDOM_LIB): $(JDOM_OBJECTS)
 	$(AR) rcs $@ $^
 
-$(JDOM_OBJECTS) jdom_dump.o: $(JDOM_HEADERS) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+$(JDOM_OBJECTS) jdom_dump.o: $(JDOM_HEADERS) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h
 
 jdom_dump: jdom_dump.o $(JDOM_LIB) $(LIB)
 	$(CC) -o $@ $(LDFLAGS) $^ $(LIBS)
@@ -73,12 +75,12 @@ TEST_SOURCES = test/jstrm_test.c jstrm.c jstrm_vectors.c
 # route jstrm allocations through the test suite so it can simulate failures
 TEST_ALLOC = -DJSTRM_MALLOC=test_malloc -DJSTRM_REALLOC=test_realloc -DJSTRM_FREE=test_free
 
-jstrm_test: $(TEST_SOURCES) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+jstrm_test: $(TEST_SOURCES) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h
 	$(CC) $(CFLAGS) -g $(SANITIZE) $(TEST_ALLOC) -o $@ $(LDFLAGS) $(TEST_SOURCES) $(LIBS)
 
 JDOM_TEST_SOURCES = test/jdom_test.c $(JDOM_SOURCES) jstrm.c jstrm_vectors.c
 
-jdom_test: $(JDOM_TEST_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+jdom_test: $(JDOM_TEST_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h
 	$(CC) $(CFLAGS) -g $(SANITIZE) $(TEST_ALLOC) -o $@ $(LDFLAGS) $(JDOM_TEST_SOURCES) $(LIBS) -lm
 
 .PHONY: test test-locale
@@ -100,10 +102,10 @@ test-locale: jstrm_test
 # run_tests.py does, with the default buffer size and with 1-byte reads, then
 # runs jstrm_test over the same files to check chunk-size consistency.
 JSONTS ?=
-main_san: $(SOURCES) $(LIB_SOURCES) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+main_san: $(SOURCES) $(LIB_SOURCES) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h prog_util.h
 	$(CC) $(CFLAGS) -g $(SANITIZE) -o $@ $(LDFLAGS) $(SOURCES) $(LIB_SOURCES) $(LIBS)
 
-jdom_dump_san: jdom_dump.c $(JDOM_SOURCES) $(LIB_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+jdom_dump_san: jdom_dump.c $(JDOM_SOURCES) $(LIB_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h prog_util.h
 	$(CC) $(CFLAGS) -g $(SANITIZE) -o $@ $(LDFLAGS) jdom_dump.c $(JDOM_SOURCES) $(LIB_SOURCES) $(LIBS) -lm
 
 # jdom must give the same results as jstrm (its default keeps duplicate keys),
@@ -131,7 +133,7 @@ FUZZ_SEEDS ?=
 FUZZ_DIR = .fuzz
 FUZZ_SOURCES = test/fuzz/fuzz_jstrm.c jstrm.c jstrm_vectors.c
 FUZZ_ALLOC = -DJSTRM_MALLOC=fuzz_malloc -DJSTRM_REALLOC=fuzz_realloc -DJSTRM_FREE=fuzz_free
-FUZZ_DEPS = $(FUZZ_SOURCES) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+FUZZ_DEPS = $(FUZZ_SOURCES) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h
 
 fuzz_jstrm: $(FUZZ_DEPS)
 	$(FUZZ_CC) -std=c11 -D_GNU_SOURCE -g -O1 -fsanitize=fuzzer,address,undefined \
@@ -143,7 +145,7 @@ fuzz_replay: $(FUZZ_DEPS)
 # the same for jdom: make fuzz-jdom, make fuzz-jdom-replay (corpus in .fuzz-jdom/)
 JDOM_FUZZ_DIR = .fuzz-jdom
 JDOM_FUZZ_SOURCES = test/fuzz/fuzz_jdom.c $(JDOM_SOURCES) jstrm.c jstrm_vectors.c
-JDOM_FUZZ_DEPS = $(JDOM_FUZZ_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+JDOM_FUZZ_DEPS = $(JDOM_FUZZ_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h
 
 fuzz_jdom: $(JDOM_FUZZ_DEPS)
 	$(FUZZ_CC) -std=c11 -D_GNU_SOURCE -g -O1 -fsanitize=fuzzer,address,undefined \
@@ -155,7 +157,7 @@ fuzz_jdom_replay: $(JDOM_FUZZ_DEPS)
 # edits and writer options: make fuzz-jdom-edit, make fuzz-jdom-edit-replay (corpus in .fuzz-jdom-edit/)
 EDIT_FUZZ_DIR = .fuzz-jdom-edit
 EDIT_FUZZ_SOURCES = test/fuzz/fuzz_jdom_edit.c $(JDOM_SOURCES) jstrm.c jstrm_vectors.c
-EDIT_FUZZ_DEPS = $(EDIT_FUZZ_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_vectors.h jstrm_alloc.h vector.h
+EDIT_FUZZ_DEPS = $(EDIT_FUZZ_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_export.h jstrm_vectors.h jstrm_alloc.h vector.h compatibility.h
 
 fuzz_jdom_edit: $(EDIT_FUZZ_DEPS)
 	$(FUZZ_CC) -std=c11 -D_GNU_SOURCE -g -O1 -fsanitize=fuzzer,address,undefined \
@@ -209,13 +211,13 @@ LIBDIR ?= $(PREFIX)/lib
 INCLUDEDIR ?= $(PREFIX)/include
 BINDIR ?= $(PREFIX)/bin
 VERSION := $(shell sed -n 's/^\#define JSTRM_VERSION_STRING "\(.*\)"/\1/p' jstrm.h)
-PUBLIC_HEADERS = jstrm.h jstrm_vectors.h vector.h jdom.h jdom_vectors.h
+PUBLIC_HEADERS = jstrm.h jstrm_export.h jstrm_vectors.h vector.h compatibility.h jdom.h jdom_vectors.h
 
 # (always regenerated: PREFIX may differ from the last install)
 %.pc: %.pc.in FORCE
 	sed -e 's|@PC_PREFIX@|$(PREFIX)|' -e 's|@PC_LIBDIR@|$(LIBDIR)|' \
 		-e 's|@PC_INCLUDEDIR@|$(INCLUDEDIR)|' -e 's|@PC_VERSION@|$(VERSION)|g' \
-		-e 's|@PC_LIBM@|-lm|' $< > $@
+		-e 's|@PC_LIBM@|-lm|' -e 's|@PC_CFLAGS@||' $< > $@
 
 .PHONY: install uninstall FORCE
 FORCE:

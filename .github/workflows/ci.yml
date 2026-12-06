@@ -1,0 +1,114 @@
+# Continuous integration: the checks in CLAUDE.md's "Verifying changes", on
+# GitHub's standard hosted runners (free for public repositories).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.preset }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        preset:
+          - x64-debug
+          - x64-release
+          - x64-debug-dll
+          - x64-release-dll
+          - x64-asan
+          - x64-clang-debug
+          - x64-clang-release
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure, build, and test
+        shell: pwsh
+        run: |
+          # the presets expect Visual Studio's x64 developer environment
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          "Visual Studio: $vs"
+          cmake --version | Select-Object -First 1
+          cmake --preset ${{ matrix.preset }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset ${{ matrix.preset }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --preset ${{ matrix.preset }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  linux-cmake:
+    name: Linux CMake ${{ matrix.cc }} ${{ matrix.preset }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+        preset: [linux-debug, linux-release-shared]
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+
+  linux-make:
+    name: Linux make ${{ matrix.cc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v5
+      # JSONTestSuite is input data only (CLAUDE.md): its own scripts never run.
+      # The commit is the one notes/JSONTestSuite.results.txt was made with.
+      - uses: actions/checkout@v5
+        with:
+          repository: nst/JSONTestSuite
+          ref: 1ef36fa01286573e846ac449e8683f8833c5b26a
+          path: JSONTestSuite
+      - name: Unit tests (ASan, UBSan)
+        run: make CC=${{ matrix.cc }} test
+      - name: Unit tests in a decimal-comma locale
+        run: make CC=${{ matrix.cc }} test-locale
+      - name: Fuzz regression replay
+        run: make CC=${{ matrix.cc }} fuzz-replay fuzz-jdom-replay fuzz-jdom-edit-replay
+      - name: JSONTestSuite
+        run: make CC=${{ matrix.cc }} jsonts JSONTS=JSONTestSuite
+      - name: JSONTestSuite i_ results match notes/JSONTestSuite.results.txt
+        run: |
+          grep -v '^#' notes/JSONTestSuite.results.txt > expected.txt
+          status=0
+          for parser in ./main_san ./jdom_dump_san; do
+            for opts in "" "-b 1"; do
+              # word splitting of $opts is intended ("-b 1" is two arguments)
+              PARSER=$parser test/jsonts.sh JSONTestSuite $opts > got.txt || status=1
+              if ! diff -u expected.txt got.txt; then
+                echo "::error::$parser $opts: i_ results differ from notes/JSONTestSuite.results.txt"
+                status=1
+              fi
+            done
+          done
+          exit $status

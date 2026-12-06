@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "compatibility.h"
 #include "jstrm.h"
 
 struct stats {
@@ -323,7 +324,7 @@ static bool minimal_key(void *_ctx, const char *name, size_t sz)
             }
             printf("\"%.*s\":", (int)p_esc_sz, p_esc);
         }
-        free(p_esc);
+        jstrm_free(p_esc);
     }
     return ok;
 }
@@ -352,7 +353,7 @@ static bool minimal_string(void *_ctx, const char *str, size_t sz)
                 }
             }
             printf("\"%.*s\"", (int)p_esc_sz, p_esc);
-            free(p_esc);
+            jstrm_free(p_esc);
         }
     }
     // bump the index of our lvl
@@ -362,7 +363,7 @@ static bool minimal_string(void *_ctx, const char *str, size_t sz)
     return ok;
 }
 
-static bool minimal_parse_error(void *_ctx __attribute__((unused)), size_t ofs,
+static bool minimal_parse_error(void *_ctx UNUSED, size_t ofs,
                                 size_t line_nbr, size_t col_nbr, const char *msg, int err)
 {
     fprintf(stderr, "err %d: ofs=%zu l=%zu c=%zu %s\n", err, ofs, line_nbr, col_nbr, msg);

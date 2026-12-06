@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Brian Hamon
  */
-#include <alloca.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -9,8 +8,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
+#include <time.h>
 
+#include "compatibility.h"
 #include "jstrm.h"
 
 struct heap_string {
@@ -137,9 +137,10 @@ static bool flatten_end_object(void *_ctx)
          * A channel object is done. Walk the waitlist, and write out the results.
          */
         char ts_buf[TS_BUF_SZ];
-        struct timeval tv;
-        gettimeofday(&tv, NULL);
-        snprintf(ts_buf, sizeof(ts_buf), "%ju%03ju", (uintmax_t)tv.tv_sec, (uintmax_t)tv.tv_usec / 1000);
+        struct timespec ts;
+        timespec_get(&ts, TIME_UTC); /* C11 */
+        snprintf(ts_buf, sizeof(ts_buf), "%ju%03ju", (uintmax_t)ts.tv_sec,
+                 (uintmax_t)ts.tv_nsec / 1000000);
 
         struct heap_string_elem *elem, *prev=NULL;
         for (elem = ctx->waitlist_front; elem != NULL; elem = elem->next) {
@@ -270,7 +271,11 @@ static void emit(struct flatten_sax_state *ctx, const char *val)
             sz += (size_t)snprintf(NULL, 0, ".%d", (int)lvl->index);
         }
     }
-    p = buf = (char *)alloca(sz);
+    p = buf = (char *)malloc(sz);
+    if (buf == NULL) {
+        assert(false);
+        return;
+    }
     for (lvl = ctx->stack + 1; lvl != lvl_end; ++lvl) {
         if (lvl->is_obj) {
             p += snprintf(p, buf + sz - p, ".%.*s", (int)lvl->blob.sz, lvl->blob.ptr);
@@ -300,6 +305,7 @@ static void emit(struct flatten_sax_state *ctx, const char *val)
     } else {
         assert(false);
     }
+    free(buf);
 #undef XX_FMT_STR
 }
 
@@ -336,21 +342,21 @@ static bool flatten_number_unsigned(void *_ctx, uint64_t val)
     return true;
 }
 
-static bool flatten_number_double(void *_ctx __attribute__((unused)),
-                                  double val __attribute__((unused)),
-                                  int prec __attribute__((unused)))
+static bool flatten_number_double(void *_ctx UNUSED,
+                                  double val UNUSED,
+                                  int prec UNUSED)
 {
     return false;
 }
 
-static bool flatten_null(void *_ctx __attribute__((unused))) { return false; }
+static bool flatten_null(void *_ctx UNUSED) { return false; }
 
-static bool flatten_boolean(void *_ctx __attribute__((unused)),
-                            bool val __attribute__((unused)))
+static bool flatten_boolean(void *_ctx UNUSED,
+                            bool val UNUSED)
 {
     return false;
 }
-static bool flatten_parse_error(void *_ctx __attribute__((unused)), size_t ofs,
+static bool flatten_parse_error(void *_ctx UNUSED, size_t ofs,
                                 size_t line_nbr, size_t col_nbr, const char *msg, int err)
 {
     /*
