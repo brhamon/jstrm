@@ -17,6 +17,7 @@
 #include <locale.h>
 #include <stdarg.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,7 +103,12 @@ static bool cb_dbl(void *c, double v, int prec)
 {
     /* format like the "C" locale even when the locale tests change LC_NUMERIC */
     char num[64];
-    snprintf(num, sizeof(num), "%.17g", v);
+    if (isnan(v)) {
+        /* spelled the same everywhere (MSVC's printf gives "-nan(ind)") */
+        snprintf(num, sizeof(num), "%snan", signbit(v) ? "-" : "");
+    } else {
+        snprintf(num, sizeof(num), "%.17g", v);
+    }
     for (char *q = num; *q; ++q) {
         if (*q == ',') *q = '.';
     }
@@ -423,6 +429,18 @@ static const struct fcase flag_cases[] = {
     {"comments: block", COMMENTS, "/* a */[/**/1/* b\n*/,2 /***/]", "[ i1 i2 ] D OK"},
     {"comments: in object", COMMENTS, "{/*k*/\"a\"/*c*/:/*v*/1/*e*/}", "{ k\"a\" i1 } D OK"},
     {"comments: line numbers", COMMENTS, "/*\n\n*/ x", "E7@7:3:4 FAIL"},
+
+    /* CRLF line endings (Windows): only LF ends a line; CR is whitespace, one column */
+    {"crlf: whitespace", 0, "{\r\n  \"a\": [1,\r\n    2]\r\n}\r\n", "{ k\"a\" [ i1 i2 ] } D OK"},
+    {"crlf: error position", 0, "[1,\r\n2,\r\n]", "[ i1 i2 E7@9:3:1 FAIL"},
+    {"crlf: CR is a column", 0, "[1,\r]", "[ i1 E7@4:1:5 FAIL"},
+    {"crlf: multi", MULTI, "1\r\n2\r\n", "i1 D i2 D OK"},
+    {"crlf: comments", COMMENTS, "// head\r\n[1, // one\r\n2 /* a\r\nb */]\r\n", "[ i1 i2 ] D OK"},
+    {"crlf: comment line numbers", COMMENTS, "/*\r\n\r\n*/ x", "E7@9:3:4 FAIL"},
+    {"crlf: jsonl value spans lines", JSONL, "[1,\r\n2]", "[ i1 E7@4:1:5 FAIL"},
+    {"crlf: recover bad line", RECOVER, "[1]\r\n[2,x]\r\n[3]\r\n",
+     "[ i1 ] D [ i2 E7@8:2:4 X [ i3 ] D OK"},
+    {"crlf: recover error at end of line", RECOVER, "[1\r\n[2]", "[ E7@3:1:4 X [ i2 ] D OK"},
     {"comments: unterminated block", COMMENTS, "[1]/* x", "[ i1 ] D E7@7:1:8 FAIL"},
     {"comments: line comment at end", COMMENTS, "1 //", "i1 D OK"},
     {"comments: after a number", COMMENTS, "1//c", "i1 D OK"},
@@ -567,7 +585,7 @@ static void check_json_string(const char *input, size_t sz, const char *expect)
     } else if (out_sz != strlen(expect) || strcmp(out, expect) != 0) {
         fail("jstrm_utf8_to_json_string", "expected \"%s\" got \"%s\"", expect, out);
     }
-    free(out);
+    jstrm_free(out);
 }
 
 static void json_string_tests(void)
@@ -824,7 +842,7 @@ static void alloc_failure_tests(void)
         if (alloc_count >= k && (ok || out != NULL || out_sz != 0)) {
             fail("jstrm_utf8_to_json_string", "allocation %ld failed but ok=%d", k, ok);
         }
-        if (ok) free(out);
+        if (ok) jstrm_free(out);
     }
     alloc_fail_at = 0;
 }
@@ -835,11 +853,14 @@ static void alloc_failure_tests(void)
  * Numbers must parse the same in a locale whose decimal separator is a comma.
  * Skipped if no such locale is installed (one can be built into a private
  * directory with localedef and selected with LOCPATH; `make test-locale` does).
+ * Windows accepts the POSIX-style names from Windows 10 1803 on; the last two
+ * are its own names, for older systems.
  */
 static void locale_tests(void)
 {
     static const char *names[] = {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8",
-                                  "fr_FR.utf8", "nl_NL.UTF-8", "ru_RU.UTF-8"};
+                                  "fr_FR.utf8", "nl_NL.UTF-8", "ru_RU.UTF-8",
+                                  "de-DE", "German_Germany.1252"};
     const char *found = NULL;
     for (size_t i = 0; found == NULL && i < sizeof(names) / sizeof(names[0]); ++i) {
         if (setlocale(LC_NUMERIC, names[i]) != NULL &&
@@ -852,6 +873,7 @@ static void locale_tests(void)
         printf("locale test skipped: no decimal-comma locale installed\n");
         return;
     }
+    printf("locale test in %s\n", found);
     /* prove the locale is hostile: plain strtod stops at the '.' */
     char *endp;
     double v = strtod("1.5", &endp);

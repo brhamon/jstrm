@@ -9,7 +9,7 @@ declared in `jstrm.h`; link with `libjstrm.a`.
 - [Flags](#flags)
 - [Errors](#errors): `jstrm_parse_error_cb`, error codes, `jstrm_strerror`
 - [Status and position](#status-and-position): `jstrm_errors`, `jstrm_warnings`, `jstrm_documents`, `jstrm_position`, `jstrm_state_name`
-- [Utility](#utility): `jstrm_utf8_to_json_string`
+- [Utility](#utility): `jstrm_utf8_to_json_string`, `jstrm_free`
 - [Version](#version): `JSTRM_VERSION`, `jstrm_version`, `jstrm_version_string`
 - [Limits](#limits)
 - [Numbers and locales](#numbers-and-locales)
@@ -406,9 +406,18 @@ pairs above U+FFFF), and invalid UTF-8 becomes `�`. The result is pure
 ASCII.
 
 On success, `*output` is a NUL-terminated string of `*output_sz` bytes, which
-the caller frees with `free` (or with `JSTRM_FREE`, if you
-[replaced the allocator](#memory)). Returns `false`, with `*output` set to
+the caller releases with `jstrm_free`. Returns `false`, with `*output` set to
 `NULL`, only if memory runs out.
+
+```c
+void jstrm_free(void *p);
+```
+
+Releases memory that jstrm returned to the caller. Use it instead of `free`:
+it calls the allocator jstrm was built with (`JSTRM_FREE`, if you
+[replaced the allocator](#memory)), and on Windows a DLL and the program
+using it may each have their own C runtime, so memory allocated in one can't
+be freed by the other. `p` may be `NULL`.
 
 ## Version
 

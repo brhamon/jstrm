@@ -2,83 +2,84 @@
  * Copyright (c) 2026 Brian Hamon
  */
 #include "jstrm.h"
+#include "compatibility.h"
 #include <stdio.h>
 #include <inttypes.h>
 #include <stdlib.h>
-#include <fcntl.h>
-#include <unistd.h>
 #include <errno.h>
 #include <string.h>
 
-static bool my_null(void *cargo __attribute__((unused)))
+#include "prog_util.h"
+
+static bool my_null(void *cargo UNUSED)
 {
     printf("cb: null\n");
     return true;
 }
 
-static bool my_boolean(void *cargo __attribute__((unused)), bool val)
+static bool my_boolean(void *cargo UNUSED, bool val)
 {
     printf("cb: %s\n", val ? "true" : "false");
     return true;
 }
 
-static bool my_number_int(void *cargo __attribute__((unused)), int64_t val)
+static bool my_number_int(void *cargo UNUSED, int64_t val)
 {
     printf("cb: (int)%" PRId64 "\n", val);
     return true;
 }
 
-static bool my_number_unsigned(void *cargo __attribute__((unused)), uint64_t val)
+static bool my_number_unsigned(void *cargo UNUSED, uint64_t val)
 {
     printf("cb: (unsigned)%" PRIu64 "\n", val);
     return true;
 }
 
-static bool my_number_double(void *cargo __attribute__((unused)), double val,
+static bool my_number_double(void *cargo UNUSED, double val,
                              int precision)
 {
     printf("cb: (double)%.*g\n", precision > 0 ? precision : 1, val);
     return true;
 }
 
-static bool my_start_object(void *cargo __attribute__((unused)))
+static bool my_start_object(void *cargo UNUSED)
 {
     printf("cb: {\n");
     return true;
 }
 
-static bool my_end_object(void *cargo __attribute__((unused)))
+static bool my_end_object(void *cargo UNUSED)
 {
     printf("cb: }\n");
     return true;
 }
 
-static bool my_start_array(void *cargo __attribute__((unused)))
+static bool my_start_array(void *cargo UNUSED)
 {
     printf("cb: [\n");
     return true;
 }
 
-static bool my_end_array(void *cargo __attribute__((unused)))
+static bool my_end_array(void *cargo UNUSED)
 {
     printf("cb: ]\n");
     return true;
 }
 
 /* strings are borrowed: valid only until the callback returns */
-static bool my_key(void *cargo __attribute__((unused)), const char *name, size_t sz)
+static bool my_key(void *cargo UNUSED, const char *name, size_t sz)
 {
     printf("cb: key=\"%.*s\"\n", (int)sz, name);
     return true;
 }
 
-static bool my_string(void *cargo __attribute__((unused)), const char *str, size_t sz)
+static bool my_string(void *cargo UNUSED, const char *str, size_t sz)
 {
     printf("cb: string=\"%.*s\"\n", (int)sz, str);
     return true;
 }
 
-static bool my_parse_error(void *cargo __attribute__((unused)),
+static bool my_parse_error(void *cargo UNUSED,
                            size_t ofs,
                            size_t line_nbr,
                            size_t col_nbr,
@@ -109,8 +110,8 @@ static bool do_one(const char *fname)
 {
     int fd;
     char buf[8];
-    ssize_t nbr_of_bytes;
-    fd = open(fname, O_EXCL | O_RDONLY);
+    ptrdiff_t nbr_of_bytes;
+    fd = prog_open(fname);
     if (fd < 0) {
         fprintf(stderr, "failed to open %s\n%s\n", fname, strerror(errno));
         return false;
@@ -119,7 +120,7 @@ static bool do_one(const char *fname)
     bool ok = true;
     jstrm_init(&jstrm, &my_sax, NULL, 0);
     /* a tiny buffer, to show that input may be split anywhere */
-    while (ok && (nbr_of_bytes = read(fd, buf, sizeof(buf))) != 0) {
+    while (ok && (nbr_of_bytes = prog_read(fd, buf, sizeof(buf))) != 0) {
         if (nbr_of_bytes < 0) {
             fprintf(stderr, "error reading %s\n%s\n", fname, strerror(errno));
             ok = false;
@@ -127,7 +128,7 @@ static bool do_one(const char *fname)
         }
         ok = jstrm_update(&jstrm, buf, (size_t)nbr_of_bytes);
     }
-    close(fd);
+    prog_close(fd);
     /* always call jstrm_finish: it releases the parser's resources */
     ok = jstrm_finish(&jstrm) && ok;
     if (!ok || jstrm_warnings(&jstrm)) {
@@ -141,6 +142,7 @@ int main(int argc, char *argv[])
 {
     int i;
     bool ok = true;
+    prog_binary_stdio();
     for (i = 1; i < argc; ++i) {
         ok = do_one(argv[i]) && ok;
     }

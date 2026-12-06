@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "jstrm_export.h"
 #include "vector.h"
 
 struct jdom_member;
@@ -34,6 +35,7 @@ typedef struct jdom_doc *jdom_doc_ptr;
 DECLARE_VECTOR(jdom_member, struct jdom_member)
 DECLARE_VECTOR(jdom_frame, struct jdom_frame)
 DECLARE_VECTOR(jdom_slot, uint32_t)
-DECLARE_VECTOR(jdom_doc_ptr, jdom_doc_ptr)
+/* public: jdom_parse_all returns documents in one, so jdom.dll exports it */
+DECLARE_VECTOR_API(jdom_doc_ptr, jdom_doc_ptr, JDOM_API)
 
 #endif

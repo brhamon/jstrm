@@ -9,6 +9,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "compatibility.h"
+
 #define VECTOR_MIN_ALLOC 4*sizeof(void*)
 
 #define VECTOR_BLANK_INIT { 0, 0, NULL }
@@ -37,6 +39,11 @@
  * [A-Za-z0-9_]. DECLARE_VECTOR macro will declare the NAME_vector type, and all
  * the methods associated with this type. The second parameter to DECLARE_VECTOR
  * is a legal C type.
+ *
+ * DECLARE_VECTOR_API(Name, Type, Api) is the same, but puts Api in front of the
+ * vector's external declarations (its non-inline functions and its static data).
+ * Use it when a shared library defines the vector and its users call it, with
+ * Api the library's export marker, such as __declspec(dllimport) on Windows.
  *
  * Adapting C++ templates to C involves heavy use of macros. In this
  * documentation, the declared vector type will be NAME_vector, and individual
@@ -268,7 +275,7 @@
  *     Copy the last element of vector self to value_ptr.
  *
  */
-#define DECLARE_VECTOR(Name, Type) \
+#define DECLARE_VECTOR_API(Name, Type, Api) \
 struct Name ## _vector_; \
 typedef int (*Name ## _compare_fn)(Type const *lhs, Type const *rhs); \
 typedef void (*Name ## _structor)(Type *elem); \
@@ -285,7 +292,7 @@ struct Name ## _vector_static_ { \
     Name ## _structor dtor; \
     Name ## _copytor cptor; \
 }; \
-extern struct Name ## _vector_static_ Name ## _vector_static; \
+Api extern struct Name ## _vector_static_ Name ## _vector_static; \
 static inline void Name ## _vector_ctor_iter(Type *first, Type *last) { \
     while (first != last) { \
         Name ## _vector_static.ctor(first++); \
@@ -306,18 +313,18 @@ static inline void Name ## _vector_cptor_range(Type *first, Type *last, Type con
         Name ## _vector_static.cptor(first++, value_ptr); \
     } \
 } \
-void Name ## _vector_init(Name ## _vector *self); \
-void Name ## _vector_fini(Name ## _vector *self); \
-void Name ## _vector_reserve(Name ## _vector *self, size_t new_capacity); \
-int Name ## _vector_try_reserve(Name ## _vector *self, size_t new_capacity); \
-void Name ## _vector_resize(Name ## _vector *self, size_t count); \
-void Name ## _vector_resize_nostructor(Name ## _vector *self, size_t count); \
-void Name ## _vector_resize_fill(Name ## _vector *self, size_t count, \
+Api void Name ## _vector_init(Name ## _vector *self); \
+Api void Name ## _vector_fini(Name ## _vector *self); \
+Api void Name ## _vector_reserve(Name ## _vector *self, size_t new_capacity); \
+Api int Name ## _vector_try_reserve(Name ## _vector *self, size_t new_capacity); \
+Api void Name ## _vector_resize(Name ## _vector *self, size_t count); \
+Api void Name ## _vector_resize_nostructor(Name ## _vector *self, size_t count); \
+Api void Name ## _vector_resize_fill(Name ## _vector *self, size_t count, \
         Type value); \
-void Name ## _vector_resize_fill_ref(Name ## _vector *self, size_t count, \
+Api void Name ## _vector_resize_fill_ref(Name ## _vector *self, size_t count, \
         Type const *value_ptr); \
-void Name ## _vector_assign(Name ## _vector *self, Name ## _vector *from); \
-void Name ## _vector_assign_array(Name ## _vector *self, Type const *from, size_t size); \
+Api void Name ## _vector_assign(Name ## _vector *self, Name ## _vector *from); \
+Api void Name ## _vector_assign_array(Name ## _vector *self, Type const *from, size_t size); \
 static inline Type *Name ## _vector_iter(Name ## _vector *self, size_t pos) { \
     assert(pos <= self->size); \
     return self->data + pos; \
@@ -348,8 +355,8 @@ static inline void Name ## _vector_set_ref(Name ## _vector *self, size_t pos, Ty
     Name ## _vector_static.dtor(iter); \
     Name ## _vector_static.cptor(iter, value_ptr); \
 } \
-void Name ## _vector_fill(Name ## _vector *self, size_t pos, size_t n, Type value); \
-void Name ## _vector_fill_ref(Name ## _vector *self, size_t pos, size_t n, Type const *value_ptr); \
+Api void Name ## _vector_fill(Name ## _vector *self, size_t pos, size_t n, Type value); \
+Api void Name ## _vector_fill_ref(Name ## _vector *self, size_t pos, size_t n, Type const *value_ptr); \
 static inline int Name ## _vector_empty(Name ## _vector *self) { \
     return self->size == 0; \
 } \
@@ -362,28 +369,28 @@ static inline size_t Name ## _vector_capacity(Name ## _vector *self) { \
 static inline void Name ## _vector_clear(Name ## _vector *self) { \
     Name ## _vector_resize(self, 0); \
 } \
-void Name ## _vector_insert_n(Name ## _vector *self, size_t pos, size_t count); \
+Api void Name ## _vector_insert_n(Name ## _vector *self, size_t pos, size_t count); \
 static inline void Name ## _vector_insert(Name ## _vector *self, size_t pos) { \
     Name ## _vector_insert_n(self, pos, 1); \
 } \
-void Name ## _vector_insert_iter(Name ## _vector *self, size_t pos, \
+Api void Name ## _vector_insert_iter(Name ## _vector *self, size_t pos, \
         Type *first, Type *last); \
-void Name ## _vector_erase_n(Name ## _vector *self, size_t pos, size_t count); \
+Api void Name ## _vector_erase_n(Name ## _vector *self, size_t pos, size_t count); \
 static inline void Name ## _vector_erase(Name ## _vector *self, size_t pos) { \
     Name ## _vector_erase_n(self, pos, 1); \
 } \
-void Name ## _vector_erase_iter(Name ## _vector *self, Type *first, \
+Api void Name ## _vector_erase_iter(Name ## _vector *self, Type *first, \
         Type *last); \
 static inline void Name ## _vector_push_back(Name ## _vector *self, Type value) { \
     Name ## _vector_insert(self, self->size); \
     Name ## _vector_static.cptor(Name ## _vector_at(self, self->size - 1), &value); \
 } \
-Type *Name ## _vector_push_back_ref(Name ## _vector *self, Type const *value_ptr); \
+Api Type *Name ## _vector_push_back_ref(Name ## _vector *self, Type const *value_ptr); \
 static inline void Name ## _vector_push_front(Name ## _vector *self, Type value) { \
     Name ## _vector_insert(self, 0); \
     Name ## _vector_static.cptor(Name ## _vector_at(self, 0), &value); \
 } \
-Type *Name ## _vector_push_front_ref(Name ## _vector *self, Type const *value_ptr); \
+Api Type *Name ## _vector_push_front_ref(Name ## _vector *self, Type const *value_ptr); \
 static inline Type Name ## _vector_pop_back(Name ## _vector *self) { \
     assert(self->size > 0); \
     size_t sz = self->size - 1; \
@@ -398,9 +405,9 @@ static inline Type Name ## _vector_pop_front(Name ## _vector *self) { \
     Name ## _vector_erase(self, 0); \
     return r; \
 } \
-void Name ## _vector_pop_back_ref(Name ## _vector *self, Type *value_ptr); \
-void Name ## _vector_pop_front_ref(Name ## _vector *self, Type *value_ptr); \
-void Name ## _vector_swap(Name ## _vector *self, Name ## _vector *other); \
+Api void Name ## _vector_pop_back_ref(Name ## _vector *self, Type *value_ptr); \
+Api void Name ## _vector_pop_front_ref(Name ## _vector *self, Type *value_ptr); \
+Api void Name ## _vector_swap(Name ## _vector *self, Name ## _vector *other); \
 static inline Type *Name ## _vector_begin(Name ## _vector *self) { \
     return self->data; \
 } \
@@ -412,20 +419,23 @@ static inline Type Name ## _vector_front(Name ## _vector *self) { \
     Name ## _vector_static.cptor(&r, Name ## _vector_at(self, 0)); \
     return r; \
 } \
-void Name ## _vector_front_ref(Name ## _vector *self, Type *value_ptr); \
+Api void Name ## _vector_front_ref(Name ## _vector *self, Type *value_ptr); \
 static inline Type Name ## _vector_back(Name ## _vector *self) { \
     Type r; \
     Name ## _vector_static.cptor(&r, Name ## _vector_at(self, self->size - 1)); \
     return r; \
 } \
-void Name ## _vector_back_ref(Name ## _vector *self, Type *value_ptr); \
-int Name ## _vector_compare_iter(Name ## _vector *self __attribute__((unused)), \
+Api void Name ## _vector_back_ref(Name ## _vector *self, Type *value_ptr); \
+Api int Name ## _vector_compare_iter(Name ## _vector *self UNUSED, \
         Type const *first, Type const *last, Name ## _vector *rhs, \
         Type const *rhs_first, Name ## _compare_fn cmp_fn); \
 static inline int Name ## _vector_compare(Name ## _vector *self, Name ## _vector *rhs, \
         Name ## _compare_fn cmp_fn) { \
     return Name ## _vector_compare_iter(self, self->data, self->data + self->size, \
             rhs, rhs->data, cmp_fn); }
+
+/* the same, for types whose functions need no linkage marker */
+#define DECLARE_VECTOR(Name, Type) DECLARE_VECTOR_API(Name, Type, )
 
 /*
  * ============================================================================
@@ -438,10 +448,11 @@ static inline int Name ## _vector_compare(Name ## _vector *self, Name ## _vector
  */
 
 #define DEFINE_VECTOR_EX(Name, Type, Ctor, Dtor, Cptor, Malloc, Free) \
-static void Name ## _structor_noop(Type *elem __attribute__((unused))) __attribute__((unused)); \
-static void Name ## _structor_noop(Type *elem __attribute__((unused))) { \
+static void Name ## _structor_noop(Type *elem UNUSED) UNUSED; \
+static void Name ## _structor_noop(Type *elem UNUSED) { \
+    (void)elem; /* for compilers without UNUSED (MSVC) */ \
 } \
-static void Name ## _copytor_bitwise(Type *dest, Type const *src) __attribute__((unused)); \
+static void Name ## _copytor_bitwise(Type *dest, Type const *src) UNUSED; \
 static void Name ## _copytor_bitwise(Type *dest, Type const *src) { \
     memmove(dest, src, sizeof(Type)); \
 } \
@@ -650,9 +661,10 @@ void Name ## _vector_swap(Name ## _vector *self, Name ## _vector *other) { \
     *self = *other; \
     *other = tmp; \
 } \
-int Name ## _vector_compare_iter(Name ## _vector *self __attribute__((unused)), \
+int Name ## _vector_compare_iter(Name ## _vector *self UNUSED, \
         Type const *first, Type const *last, Name ## _vector *rhs, \
         Type const *rhs_first, Name ## _compare_fn cmp_fn) { \
+    (void)self; /* used only by assert */ \
     int result = 0; \
     assert(Name ## _vector_pos(self, (Type *)first) <= Name ## _vector_pos(self, (Type *)last)); \
     assert((rhs->data <= rhs_first) && ((size_t)(rhs_first - rhs->data) <= rhs->size)); \

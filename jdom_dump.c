@@ -13,14 +13,12 @@
  *   -c  write a clone of each document limited to depth container levels
  */
 #include <errno.h>
-#include <fcntl.h>
-#include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "jdom.h"
+#include "prog_util.h"
 
 static const struct {
     const char *name;
@@ -149,14 +147,16 @@ int main(int argc, char *argv[])
     unsigned flags = 0;
     size_t bufsize = 4096;
     int opt;
-    while ((opt = getopt(argc, argv, "pi:aw:qb:x:c:")) != -1) {
+    struct prog_opt st = PROG_OPT_INIT;
+    prog_binary_stdio();
+    while ((opt = prog_getopt(argc, argv, "pi:aw:qb:x:c:", &st)) != -1) {
         switch (opt) {
             case 'p':
                 o.write_flags = (o.write_flags & ~JDOM_WRITE_INDENT_MASK) | JDOM_WRITE_PRETTY;
                 break;
             case 'i': {
-                unsigned indent = strcmp(optarg, "t") == 0 ? JDOM_WRITE_TABS
-                                                          : (unsigned)strtoul(optarg, NULL, 10);
+                unsigned indent = strcmp(st.arg, "t") == 0 ? JDOM_WRITE_TABS
+                                                          : (unsigned)strtoul(st.arg, NULL, 10);
                 if (indent > 8 && indent != JDOM_WRITE_TABS) {
                     fprintf(stderr, "-i takes 0-8 (spaces) or t (tabs)\n");
                     return 2;
@@ -165,17 +165,17 @@ int main(int argc, char *argv[])
                 break;
             }
             case 'w':
-                if (!parse_write_flags(optarg, &o.write_flags)) return 2;
+                if (!parse_write_flags(st.arg, &o.write_flags)) return 2;
                 break;
             case 'a': o.write_flags |= JDOM_WRITE_ASCII; break;
             case 'q': o.quiet = true; break;
-            case 'b': bufsize = strtoul(optarg, NULL, 0); break;
+            case 'b': bufsize = strtoul(st.arg, NULL, 0); break;
             case 'x':
-                if (!parse_flags(optarg, &flags)) return 2;
+                if (!parse_flags(st.arg, &flags)) return 2;
                 break;
             case 'c':
                 o.clone = true;
-                o.clone_depth = (unsigned)strtoul(optarg, NULL, 0);
+                o.clone_depth = (unsigned)strtoul(st.arg, NULL, 0);
                 break;
             default:
                 fprintf(stderr, "usage: %s [-p] [-i indent] [-a] [-w option,...] [-q] [-b bufsize] [-x flag,...]\n"
@@ -186,10 +186,10 @@ int main(int argc, char *argv[])
     }
     if (bufsize == 0) bufsize = 4096;
     int fd = 0;
-    if (optind < argc && strcmp(argv[optind], "-") != 0) {
-        fd = open(argv[optind], O_RDONLY);
+    if (st.ind < argc && strcmp(argv[st.ind], "-") != 0) {
+        fd = prog_open(argv[st.ind]);
         if (fd < 0) {
-            fprintf(stderr, "%s: %s\n", argv[optind], strerror(errno));
+            fprintf(stderr, "%s: %s\n", argv[st.ind], strerror(errno));
             return 2;
         }
     }
@@ -199,7 +199,7 @@ int main(int argc, char *argv[])
     jdom_parser_init(&p, flags, on_document, &o);
     bool ok = true;
     for (;;) {
-        ssize_t n = read(fd, buf, bufsize);
+        ptrdiff_t n = prog_read(fd, buf, bufsize);
         if (n < 0) {
             fprintf(stderr, "read: %s\n", strerror(errno));
             ok = false;
@@ -217,6 +217,6 @@ int main(int argc, char *argv[])
         fprintf(stderr, "%zu lines skipped\n", jdom_parser_skipped(&p));
     }
     free(buf);
-    if (fd != 0) close(fd);
+    if (fd != 0) prog_close(fd);
     return ok ? 0 : 1;
 }

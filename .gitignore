@@ -25,3 +25,8 @@ jstrm.pc
 jdom.pc
 build/
 state.dot.png
+# CMake presets' build and install trees, and personal presets
+out/
+CMakeUserPresets.json
+# Visual Studio's per-user state
+.vs/

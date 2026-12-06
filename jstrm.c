@@ -285,6 +285,8 @@ const char *jstrm_version_string(void) { return JSTRM_VERSION_STRING; }
 
 unsigned jstrm_version(void) { return JSTRM_VERSION; }
 
+void jstrm_free(void *p) { JSTRM_FREE(p); }
+
 const char *jstrm_strerror(int err)
 {
     switch (err) {

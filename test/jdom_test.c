@@ -516,6 +516,10 @@ static void stream_tests(void)
     CHECK("error position", jdom_parse("[1,\n x]", 7, 0, &err) == NULL &&
                                 err.code == jstrm_err_syntax && err.offset == 5 && err.line == 2 &&
                                 err.col == 2 && err.message[0] != 0);
+    CHECK("error position, CRLF", jdom_parse("[1,\r\n x]", 8, 0, &err) == NULL &&
+                                      err.code == jstrm_err_syntax && err.offset == 6 &&
+                                      err.line == 2 && err.col == 2);
+    check_str("CRLF input", dump("{\r\n  \"a\": [1,\r\n    2.5]\r\n}\r\n", 0), "{\"a\":[1,2.5]}");
     CHECK("flags rejected", jdom_parse("1", 1, JSTRM_JSONL, &err) == NULL &&
                                 err.code == jdom_err_flags);
     CHECK("strerror", strcmp(jdom_strerror(jdom_err_duplicate_key), "duplicate object key") == 0 &&
@@ -550,6 +554,15 @@ static void parse_all_tests(void)
     ok = jdom_parse_all("1 2 x", 5, 0, &docs, &err);
     CHECK("parse_all keeps documents before an error",
           !ok && jdom_doc_ptr_vector_size(&docs) == 2 && err.code == jstrm_err_syntax);
+    for (size_t k = 0; k < jdom_doc_ptr_vector_size(&docs); ++k) {
+        jdom_doc_free(jdom_doc_ptr_vector_begin(&docs)[k]);
+    }
+    jdom_doc_ptr_vector_resize_nostructor(&docs, 0);
+    /* JSON Lines written on Windows */
+    ok = jdom_parse_all("{\"a\":1}\r\n\r\n[2]\r\n", 16, JSTRM_JSONL, &docs, &err);
+    CHECK("parse_all JSON Lines with CRLF",
+          ok && jdom_doc_ptr_vector_size(&docs) == 2 &&
+              jdom_type(jdom_root(jdom_doc_ptr_vector_begin(&docs)[1])) == JDOM_ARRAY);
     for (size_t k = 0; k < jdom_doc_ptr_vector_size(&docs); ++k) {
         jdom_doc_free(jdom_doc_ptr_vector_begin(&docs)[k]);
     }
@@ -902,7 +915,7 @@ static void double_format_tests(void)
 
 static const char *wjson(const char *json, unsigned pflags, unsigned wflags)
 {
-    static char out[8192];
+    static char out[32768]; /* (as large as wr's, which it copies) */
     struct jdom_doc *d = jdom_parse(json, strlen(json), pflags, NULL);
     if (d == NULL) return "(parse failed)";
     snprintf(out, sizeof(out), "%s", wr(jdom_root(d), wflags));
@@ -1201,7 +1214,7 @@ static void round_trip(const char *name, const char *buf, size_t sz, bool expect
     };
     for (size_t fi = 0; fi < sizeof(write_flags) / sizeof(write_flags[0]); ++fi) {
         unsigned flags = write_flags[fi];
-        size_t n1, n2;
+        size_t n1 = 0, n2 = 0;
         char *w1 = jdom_write_string(jdom_root(d1), flags, &n1);
         struct jdom_doc *d2 = w1 ? jdom_parse(w1, n1, 0, NULL) : NULL;
         char *w2 = d2 ? jdom_write_string(jdom_root(d2), flags, &n2) : NULL;
@@ -1243,19 +1256,25 @@ int main(int argc, char *argv[])
     deep_tests();
     edit_alloc_failure_tests();
     double_format_tests();
-    /* the writer must use '.' whatever the locale (see make test-locale) */
-    static const char *const comma_locales[] = {"de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8"};
-    for (size_t k = 0; k < sizeof(comma_locales) / sizeof(comma_locales[0]); ++k) {
+    /* the writer must use '.' whatever the locale (see make test-locale);
+     * the last two names are Windows' own, for systems older than Windows 10 1803 */
+    static const char *const comma_locales[] = {"de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8",
+                                                "de-DE", "German_Germany.1252"};
+    bool comma_found = false;
+    for (size_t k = 0; !comma_found && k < sizeof(comma_locales) / sizeof(comma_locales[0]); ++k) {
         if (setlocale(LC_NUMERIC, comma_locales[k]) != NULL &&
             strcmp(localeconv()->decimal_point, ",") == 0) {
+            comma_found = true;
             printf("writer tests in %s\n", comma_locales[k]);
             number_tests();
             writer_tests();
             writer_option_tests();
             streaming_writer_tests();
             double_format_tests();
-            break;
         }
+    }
+    if (!comma_found) {
+        printf("writer locale tests skipped: no decimal-comma locale installed\n");
     }
     setlocale(LC_NUMERIC, "C");
     for (int i = 1; i < argc; ++i) {

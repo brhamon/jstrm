@@ -54,11 +54,23 @@ enum { ACT_APPEND, ACT_REPLACE, ACT_DROP };
 #define ARENA_MIN_BLOCK (64u * 1024)
 #define ARENA_MAX_BLOCK (16u * 1024 * 1024)
 
+/* MSVC's C headers have no max_align_t (only C++ gets it); clang-cl's do */
+#if defined(_MSC_VER) && !defined(__clang__)
+typedef union {
+    long long ll;
+    long double ld;
+    void *p;
+    void (*fp)(void);
+} jdom_max_align_t;
+#else
+typedef max_align_t jdom_max_align_t;
+#endif
+
 struct jdom_arena_block {
     struct jdom_arena_block *next;
     size_t cap;
     size_t used;
-    max_align_t data[]; /* cap bytes */
+    jdom_max_align_t data[]; /* cap bytes */
 };
 
 static void arena_init(struct jdom_arena *a) { memset(a, 0, sizeof(*a)); }
@@ -101,7 +113,7 @@ static void arena_usage(const struct jdom_arena *a, size_t *used, size_t *cap)
     }
 }
 
-/* size bytes aligned to align (a power of two, at most alignof(max_align_t)); NULL if out of memory */
+/* size bytes aligned to align (a power of two, at most alignof(jdom_max_align_t)); NULL if out of memory */
 static void *arena_alloc(struct jdom_arena *a, size_t size, size_t align)
 {
     struct jdom_arena_block *b = a->head;
@@ -804,8 +816,8 @@ struct jdom_doc *jdom_clone(const struct jdom_value *v, unsigned max_depth)
         return NULL;
     }
     /* the header, then the value arrays (16- and 32-byte elements), then the strings */
-    size_t header = (sizeof(struct jdom_doc) + alignof(max_align_t) - 1) &
-                    ~(alignof(max_align_t) - 1);
+    size_t header = (sizeof(struct jdom_doc) + alignof(jdom_max_align_t) - 1) &
+                    ~(alignof(jdom_max_align_t) - 1);
     size_t total = header + sz.values + sz.strings;
     struct jdom_doc *doc = (struct jdom_doc *)JDOM_MALLOC(total);
     if (doc == NULL) {
