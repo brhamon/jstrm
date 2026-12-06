@@ -58,7 +58,7 @@ if(_jstrm_top_level AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
 endif()
 
 # Before 1.0, any minor release may change the ABI, so the soname carries the
-# minor version (libjstrm.so.0.2); from 1.0 on, only the major version.
+# minor version (libjstrm.so.0.3); from 1.0 on, only the major version.
 if(PROJECT_VERSION_MAJOR EQUAL 0)
     set(JSTRM_SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR})
     set(JSTRM_COMPAT SameMinorVersion)

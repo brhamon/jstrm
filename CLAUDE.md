@@ -7,7 +7,7 @@ Guidance for Claude Code in this repository.
 - **jstrm:** a streaming (SAX-style) JSON parser in portable C11.
 - **jdom:** a DOM built on jstrm, with editing, a writer, and a streaming writer.
 - **License:** MIT, "Copyright (c) 2026 Brian Hamon". Every `.c` and `.h` file starts with an SPDX header.
-- **Version:** 0.2.0. The only place it is defined is the `JSTRM_VERSION_*` macros in `jstrm.h`; CMake and pkg-config read it from there.
+- **Version:** 0.3.0. The only place it is defined is the `JSTRM_VERSION_*` macros in `jstrm.h`; CMake and pkg-config read it from there.
 
 Key documents:
 

@@ -5,9 +5,10 @@ All notable changes to jstrm and jdom. They share one version number;
 Before 1.0, any release may break the API or the ABI, and each breaking
 change is listed here.
 
-## Unreleased
+## 0.3.0 - 2026-12-06
 
-Toward 1.0.0: Windows support, a stable ABI, and an API review.
+Toward 1.0.0: Windows support, the groundwork for a stable ABI, and an API
+review. More breaking changes may come before 1.0.0.
 
 ### Breaking changes
 

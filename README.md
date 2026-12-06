@@ -75,7 +75,7 @@ cmake --install build --prefix /usr/local
 
 | Option | Default | Effect |
 |---|---|---|
-| `BUILD_SHARED_LIBS` | `OFF` | shared libraries (`libjstrm.so.0.2`; the soname carries the minor version until 1.0) |
+| `BUILD_SHARED_LIBS` | `OFF` | shared libraries (`libjstrm.so.0.3`; the soname carries the minor version until 1.0) |
 | `JSTRM_BUILD_TESTS` | `ON`* | the unit tests, for `ctest` |
 | `JSTRM_BUILD_TOOLS` | `ON`* | `jdom_dump` and the demo programs |
 | `JSTRM_INSTALL` | `ON`* | install rules |
@@ -100,11 +100,11 @@ The install puts the headers in `include/jstrm`, and installs CMake package
 files and pkg-config files. In another CMake project:
 
 ```cmake
-find_package(jstrm 0.2 REQUIRED)       # or add_subdirectory(path/to/jstrm)
+find_package(jstrm 0.3 REQUIRED)       # or add_subdirectory(path/to/jstrm)
 target_link_libraries(myprog PRIVATE jstrm::jdom)   # or jstrm::jstrm for the parser alone
 ```
 
-Before 1.0, `find_package` accepts only the same minor version (0.2.x); see
+Before 1.0, `find_package` accepts only the same minor version (0.3.x); see
 [docs/compatibility.md](docs/compatibility.md).
 
 ### pkg-config

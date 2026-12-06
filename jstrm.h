@@ -9,9 +9,9 @@
  * JSTRM_VERSION is MAJOR * 10000 + MINOR * 100 + PATCH, for #if tests.
  */
 #define JSTRM_VERSION_MAJOR 0
-#define JSTRM_VERSION_MINOR 2
+#define JSTRM_VERSION_MINOR 3
 #define JSTRM_VERSION_PATCH 0
-#define JSTRM_VERSION_STRING "0.2.0"
+#define JSTRM_VERSION_STRING "0.3.0"
 #define JSTRM_VERSION \
     (JSTRM_VERSION_MAJOR * 10000 + JSTRM_VERSION_MINOR * 100 + JSTRM_VERSION_PATCH)
 
@@ -248,7 +248,7 @@ JSTRM_API const char *jstrm_state_name(const struct jstrm *self);
 JSTRM_API const char *jstrm_strerror(int err);
 
 /* The version of the library actually linked, which may differ from the
- * JSTRM_VERSION the program was compiled with: e.g. "0.2.0" and 200. */
+ * JSTRM_VERSION the program was compiled with: e.g. "0.3.0" and 300. */
 JSTRM_API const char *jstrm_version_string(void);
 JSTRM_API unsigned jstrm_version(void);
 
