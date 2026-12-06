@@ -12,11 +12,19 @@
 #include "jstrm_export.h"
 #include "vector.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 struct jdom_doc;
 
 typedef struct jdom_doc *jdom_doc_ptr;
 
 /* public: jdom_parse_all returns documents in one, so jdom.dll exports it */
 DECLARE_VECTOR_API(jdom_doc_ptr, jdom_doc_ptr, JDOM_API)
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

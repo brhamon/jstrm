@@ -160,6 +160,8 @@ size_t jdom_parser_skipped(const struct jdom_parser *p);
 `struct jdom_parser` is storage of a fixed size
 (`JDOM_PARSER_STORAGE_SIZE`, 1024 bytes), so it can live on the stack, but
 its contents are private. Don't copy a parser once it has been initialized.
+Unlike the accessors and the writer functions, the parser functions don't
+accept a `NULL` parser.
 
 ### jdom_parser_init
 
@@ -262,7 +264,7 @@ on. Documents dropped by `JSTRM_RECOVER_LINES` don't take a number. A clone's
 index is 0.
 
 ```c
-int jdom_doc_warnings(const struct jdom_doc *doc);
+size_t jdom_doc_warnings(const struct jdom_doc *doc);
 ```
 
 The number of recoverable problems in the document: invalid UTF-8 or unpaired
@@ -703,6 +705,11 @@ The writer doesn't recurse, so it handles trees of any depth.
 `JDOM_WRITE_INDENT_MASK` and `JDOM_WRITE_NONFINITE_MASK` select those
 fields.
 
+Bits 14 to 31 are reserved, and so is the fourth value of the NONFINITE
+field (`3u << 7`). With any of them, `jdom_write` and `jdom_write_string`
+fail, and a streaming writer fails every call, so a program that uses an
+option from a newer version fails cleanly with an older library.
+
 ### What is written
 
 - Strings are escaped minimally: `"`, `\`, and control characters (`\n`,
@@ -828,6 +835,15 @@ be valid; it is then discarded. With `JDOM_DUP_ERROR` and
 
 `JDOM_DUP_SHIFT` (16) and `JDOM_DUP_MASK` give the field's position and mask.
 
+### Reserved bits
+
+Bits 19 to 31 are reserved for future jdom options. Setting one makes the
+parser fail with `jdom_err_flags` before it parses anything:
+`jdom_parser_update` and `jdom_parser_finish` return `false`, and
+`jdom_parse` and `jdom_parse_all` return failure. jstrm's reserved bits (8 to
+15) fail the same way, with `jstrm_err_flags`. A program that uses an option
+from a newer version therefore fails cleanly with an older library.
+
 ## Errors
 
 ```c
@@ -849,7 +865,9 @@ jdom's:
 |---|---|---|
 | `jdom_err_duplicate_key` | 100 | a duplicate key, with `JDOM_DUP_ERROR`. The position is the `:` after the repeated key |
 | `jdom_err_too_large` | 101 | a string, key, array, or object with more than 2^32 - 1 bytes or entries |
-| `jdom_err_flags` | 102 | flags not allowed by the function, such as `JSTRM_MULTI_VALUE` for `jdom_parse` |
+| `jdom_err_flags` | 102 | flags not allowed by the function, such as `JSTRM_MULTI_VALUE` for `jdom_parse`, or [reserved bits](#reserved-bits) |
+
+The values are fixed: later versions may add codes, but never change these.
 
 `message` is a specific description, such as `"expected } or ,"`.
 `jdom_strerror(code)` gives the general description of a code, such as

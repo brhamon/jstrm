@@ -129,7 +129,7 @@ static bool do_fd(const struct jstrm_sax *sax, new_sax_context_fn new_ctx,
     }
     free(cargo);
     if (verbose && (jstrm_errors(&jstrm) || jstrm_warnings(&jstrm))) {
-        fprintf(stderr, "FAIL: %d errors, %d warnings\n", jstrm_errors(&jstrm),
+        fprintf(stderr, "FAIL: %d errors, %zu warnings\n", jstrm_errors(&jstrm),
                 jstrm_warnings(&jstrm));
     }
     return ok;

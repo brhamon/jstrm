@@ -178,6 +178,10 @@ Visual Studio project that you set up by hand, add `JSTRM_STATIC` under
 C/C++ > Preprocessor > Preprocessor Definitions. A program that uses the
 DLLs needs them at run time, in its own directory or on `PATH`.
 
+**C++.** The headers can be included from C++: they declare everything
+`extern "C"`, so a C++ program links against the C libraries (the
+`cxx_test` ctest checks this when a C++ compiler is available).
+
 **Freeing memory.** Release what the libraries return with their functions:
 `jdom_free` for `jdom_write_string`, `jstrm_free` for
 `jstrm_utf8_to_json_string`, and `jdom_doc_free` for documents. Don't use

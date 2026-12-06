@@ -21,6 +21,10 @@
 
 #include "jstrm_export.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*
  * SAX-style callbacks. Every callback receives the `cargo` pointer that was
  * passed to jstrm_init. Each returns true to continue parsing, or false to cancel
@@ -67,6 +71,11 @@ typedef bool (*jstrm_end_document_cb)(void *cargo, bool complete);
 typedef bool (*jstrm_parse_error_cb)(void *cargo, size_t ofs, size_t line, size_t col,
                                    const char *msg, int err);
 
+/*
+ * The callback table. Its layout is fixed for a major version: callbacks are
+ * never added to it in a 1.x release (a new event would come with a new
+ * function to install it).
+ */
 struct jstrm_sax {
     jstrm_null_cb null_cb;
     jstrm_boolean_cb boolean_cb;
@@ -117,10 +126,12 @@ struct jstrm_sax {
 #define JSTRM_STRICT_UNICODE (1u << 7)
 
 /*
- * jstrm owns the low 16 bits of the flags word (bits 8-15 are reserved for
- * future jstrm flags); jstrm_init ignores the rest. Libraries layered on
- * jstrm, such as jdom, keep their own options in the high 16 bits, so one
- * unsigned can configure both.
+ * jstrm owns the low 16 bits of the flags word; jstrm_init ignores the rest.
+ * Libraries layered on jstrm, such as jdom, keep their own options in the
+ * high 16 bits, so one unsigned can configure both. Bits 8-15 are reserved
+ * for future jstrm flags: setting one is the fatal error jstrm_err_flags,
+ * reported by the first jstrm_update or jstrm_finish, so a program that uses
+ * a newer flag fails cleanly with an older library.
  */
 #define JSTRM_FLAGS_MASK 0xffffu
 
@@ -160,25 +171,27 @@ struct jstrm {
 };
 
 /*
- * Error identifiers. Only jstrm_err_utf8_decode and jstrm_err_utf16_decode are
- * recoverable (the bad input is replaced with U+FFFD and counted as a
+ * Error identifiers. Their values are fixed: new codes may be added, but
+ * existing ones never change. Only jstrm_err_utf8_decode and
+ * jstrm_err_utf16_decode are recoverable (the bad input is replaced with U+FFFD and counted as a
  * warning); all others stop the parser.
  */
 enum {
-    jstrm_err_ok,
-    jstrm_err_key_not_string,
-    jstrm_err_utf8_decode,
-    jstrm_err_nomem, /* memory allocation failed */
-    jstrm_err_utf16_decode,
-    jstrm_err_str_no_quot,
-    jstrm_err_nest_too_deep,
-    jstrm_err_syntax,
-    jstrm_err_num_insane,
-    jstrm_err_cancel,
-    jstrm_err_array_mismatch,
-    jstrm_err_object_mismatch,
-    jstrm_err_str_too_long, /* a string or key exceeded the jstrm_set_max_string limit */
-    jstrm_err_internal,     /* a bug in jstrm; please report it */
+    jstrm_err_ok = 0,
+    jstrm_err_key_not_string = 1,
+    jstrm_err_utf8_decode = 2,
+    jstrm_err_nomem = 3, /* memory allocation failed */
+    jstrm_err_utf16_decode = 4,
+    jstrm_err_str_no_quot = 5,
+    jstrm_err_nest_too_deep = 6,
+    jstrm_err_syntax = 7,
+    jstrm_err_num_insane = 8,
+    jstrm_err_cancel = 9,
+    jstrm_err_array_mismatch = 10,
+    jstrm_err_object_mismatch = 11,
+    jstrm_err_str_too_long = 12, /* a string or key exceeded the jstrm_set_max_string limit */
+    jstrm_err_internal = 13,     /* a bug in jstrm; please report it */
+    jstrm_err_flags = 14,        /* a reserved flag bit was set (see JSTRM_FLAGS_MASK) */
 };
 
 /*
@@ -217,7 +230,7 @@ JSTRM_API void jstrm_set_max_string(struct jstrm *self, size_t max_bytes);
 JSTRM_API void jstrm_set_max_depth(struct jstrm *self, unsigned max_depth);
 
 JSTRM_API int jstrm_errors(const struct jstrm *self);   /* fatal errors so far (0 or 1) */
-JSTRM_API int jstrm_warnings(const struct jstrm *self); /* recoverable errors so far */
+JSTRM_API size_t jstrm_warnings(const struct jstrm *self); /* recoverable errors so far */
 JSTRM_API size_t jstrm_documents(const struct jstrm *self); /* complete top-level values so far */
 /* the JSTRM_* flags in effect: those given to jstrm_init, without jdom's bits,
  * plus the ones they imply (JSTRM_RECOVER_LINES implies JSTRM_JSONL, which
@@ -242,12 +255,12 @@ JSTRM_API unsigned jstrm_version(void);
 /*
  * Utility: convert UTF-8 input into the body of a JSON string literal
  * (without the surrounding quotes), escaping as needed; non-ASCII is written
- * as \uXXXX escapes. Invalid UTF-8 becomes �. On success *output is a
- * NUL-terminated string the caller must release with jstrm_free. Returns false
- * only if memory could not be allocated.
+ * as \uXXXX escapes. Invalid UTF-8 becomes U+FFFD. Returns a NUL-terminated
+ * string the caller must release with jstrm_free, and its length in
+ * *output_sz (output_sz may be NULL), or NULL only if memory could not be
+ * allocated. input may be NULL if input_sz is 0.
  */
-JSTRM_API bool jstrm_utf8_to_json_string(char **output, size_t *output_sz, const char *input,
-                                       size_t input_sz);
+JSTRM_API char *jstrm_utf8_to_json_string(const char *input, size_t input_sz, size_t *output_sz);
 
 /*
  * Release memory that jstrm returned to the caller (jstrm_utf8_to_json_string).
@@ -256,5 +269,9 @@ JSTRM_API bool jstrm_utf8_to_json_string(char **output, size_t *output_sz, const
  * runtime. p may be NULL.
  */
 JSTRM_API void jstrm_free(void *p);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

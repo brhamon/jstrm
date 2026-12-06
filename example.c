@@ -132,7 +132,7 @@ static bool do_one(const char *fname)
     /* always call jstrm_finish: it releases the parser's resources */
     ok = jstrm_finish(&jstrm) && ok;
     if (!ok || jstrm_warnings(&jstrm)) {
-        fprintf(stderr, "%s: %s, %d errors, %d warnings\n", fname, ok ? "OK" : "FAIL",
+        fprintf(stderr, "%s: %s, %d errors, %zu warnings\n", fname, ok ? "OK" : "FAIL",
                 jstrm_errors(&jstrm), jstrm_warnings(&jstrm));
     }
     return ok;

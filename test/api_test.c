@@ -69,9 +69,8 @@ static void jstrm_api(void)
     CHECK(n.values == 6 && n.keys == 2 && n.containers == 3 && n.documents == 2);
     CHECK(jstrm_errors(&parser) == 0);
 
-    char *out = NULL;
     size_t out_sz = 0;
-    CHECK(jstrm_utf8_to_json_string(&out, &out_sz, "a\"b", 3));
+    char *out = jstrm_utf8_to_json_string("a\"b", 3, &out_sz);
     CHECK(out != NULL && strcmp(out, "a\\\"b") == 0 && out_sz == 4);
     jstrm_free(out);
     jstrm_free(NULL);

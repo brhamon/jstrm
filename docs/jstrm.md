@@ -29,7 +29,8 @@ bool ok = jstrm_finish(&p);
 The parser is a `struct jstrm` that you allocate, usually on the stack. It is
 storage of a fixed size (`JSTRM_STORAGE_SIZE`, 512 bytes) whose contents are
 private, so it can change between versions without changing the ABI. Don't
-copy a parser once it has been initialized.
+copy a parser once it has been initialized. The parser pointer passed to the
+functions must not be `NULL`.
 You give it a table of callbacks and a `cargo` pointer, which every callback
 receives as its first argument.
 
@@ -151,6 +152,11 @@ struct jstrm_sax {
     jstrm_end_document_cb end_document_cb;
 };
 ```
+
+The layout of `struct jstrm_sax` is fixed for a major version: no callback is
+added to it in a 1.x release, since a program built against an older version
+would pass a shorter table. A new event would come with a new function to
+install it.
 
 Any member may be `NULL`, and that event is then ignored; designated
 initializers make this convenient:
@@ -280,7 +286,7 @@ that doesn't use an extension parses at the same speed with or without it.
 |---|---|---|
 | `JSTRM_MULTI_VALUE` | `1 << 0` | Accept any number of top-level values: concatenated JSON or NDJSON. Values need whitespace between them only where they would otherwise run together (`1 2`, but `[1][2]` is fine). Empty input is valid (zero documents). |
 | `JSTRM_JSONL` | `1 << 1` | [JSON Lines](https://jsonlines.org): one value per line. A value may not span lines, and two values may not share one. Blank lines are allowed. Implies `JSTRM_MULTI_VALUE`. |
-| `JSTRM_RECOVER_LINES` | `1 << 2` | With JSON Lines, an error on a line is reported to `parse_error_cb` and counted as a warning. The document on that line is abandoned (`end_document_cb(false)`), the rest of the line is skipped, and parsing continues with the next line. Out of memory, cancellation, and internal errors are still fatal. Implies `JSTRM_JSONL`. |
+| `JSTRM_RECOVER_LINES` | `1 << 2` | With JSON Lines, an error on a line is reported to `parse_error_cb` and counted as a warning. The document on that line is abandoned (`end_document_cb(false)`), the rest of the line is skipped, and parsing continues with the next line. Out of memory, cancellation, internal errors, and `jstrm_err_flags` are still fatal. Implies `JSTRM_JSONL`. |
 | `JSTRM_ALLOW_COMMENTS` | `1 << 3` | `// line` and `/* block */` comments wherever whitespace is allowed. |
 | `JSTRM_ALLOW_TRAILING_COMMAS` | `1 << 4` | A comma after the last element of an array or member of an object. |
 | `JSTRM_ALLOW_NAN_INF` | `1 << 5` | `NaN`, `Infinity`, and `-Infinity` (as written by Python's `json` module), delivered through `number_double_cb` with precision 0. JSON5 also allows `+Infinity` and `+NaN` with `JSTRM_JSON5_SYNTAX`. |
@@ -295,8 +301,14 @@ Presets:
 | `JSTRM_JSON5` | `JSTRM_JSONC \| JSTRM_ALLOW_NAN_INF \| JSTRM_JSON5_SYNTAX` (all of JSON5) |
 
 `JSTRM_FLAGS_MASK` (`0xffff`) is the part of the flags word jstrm owns. Bits
-8 to 15 are reserved for future jstrm flags; bits 16 and up are ignored by
-jstrm and are used by jdom for its own options.
+16 and up are ignored by jstrm and are used by jdom for its own options.
+
+Bits 8 to 15 are reserved for future jstrm flags. Setting one is the fatal
+error `jstrm_err_flags`, reported to `parse_error_cb` by the first
+`jstrm_update` or `jstrm_finish`, before any input is parsed;
+`JSTRM_RECOVER_LINES` doesn't skip it. A program that uses a flag from a
+newer version therefore fails cleanly with an older library, rather than
+being parsed under different rules.
 
 Example: a log of JSON Lines that may contain comments, skipping bad lines:
 
@@ -345,6 +357,9 @@ There is at most one fatal error per parse: parsing stops there.
 | `jstrm_err_object_mismatch` | 11 | a `}` that doesn't match |
 | `jstrm_err_str_too_long` | 12 | a string or key longer than the `jstrm_set_max_string` limit |
 | `jstrm_err_internal` | 13 | a bug in jstrm; please report it with the input |
+| `jstrm_err_flags` | 14 | a reserved flag bit was given to `jstrm_init` (see [Flags](#flags)) |
+
+The values are fixed: later versions may add codes, but never change these.
 
 Only `jstrm_err_utf8_decode` and `jstrm_err_utf16_decode` are recoverable;
 all others stop the parser, except that `JSTRM_RECOVER_LINES` turns most of
@@ -365,7 +380,7 @@ Unknown codes give `"unknown error"`.
 
 ```c
 int jstrm_errors(const struct jstrm *self);
-int jstrm_warnings(const struct jstrm *self);
+size_t jstrm_warnings(const struct jstrm *self);
 size_t jstrm_documents(const struct jstrm *self);
 unsigned jstrm_flags(const struct jstrm *self);
 ```
@@ -402,8 +417,7 @@ an image (needs Graphviz).
 ## Utility
 
 ```c
-bool jstrm_utf8_to_json_string(char **output, size_t *output_sz, const char *input,
-                               size_t input_sz);
+char *jstrm_utf8_to_json_string(const char *input, size_t input_sz, size_t *output_sz);
 ```
 
 Converts UTF-8 text into the body of a JSON string literal, without the
@@ -412,9 +426,10 @@ escaped, non-ASCII characters are written as `\uXXXX` escapes (with surrogate
 pairs above U+FFFF), and invalid UTF-8 becomes `�`. The result is pure
 ASCII.
 
-On success, `*output` is a NUL-terminated string of `*output_sz` bytes, which
-the caller releases with `jstrm_free`. Returns `false`, with `*output` set to
-`NULL`, only if memory runs out.
+Returns a NUL-terminated string, which the caller releases with
+`jstrm_free`, and stores its length in `*output_sz` (`output_sz` may be
+`NULL`). Returns `NULL`, with `*output_sz` set to 0, only if memory runs out.
+`input` may be `NULL` when `input_sz` is 0.
 
 ```c
 void jstrm_free(void *p);

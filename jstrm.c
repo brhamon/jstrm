@@ -239,6 +239,8 @@ void jstrm_init(struct jstrm *pub, const struct jstrm_sax *vtab, void *cargo,
     self->c_locale = NULL;
 
     flags &= JSTRM_FLAGS_MASK; /* the rest belong to layered libraries */
+    self->bad_flags = flags & ~JSTRM_KNOWN_FLAGS; /* reported by update or finish */
+    flags &= JSTRM_KNOWN_FLAGS;
     if (flags & JSTRM_RECOVER_LINES) {
         flags |= JSTRM_JSONL;
     }
@@ -285,7 +287,7 @@ int jstrm_errors(const struct jstrm *pub)
     return self->errors;
 }
 
-int jstrm_warnings(const struct jstrm *pub)
+size_t jstrm_warnings(const struct jstrm *pub)
 {
     const struct jstrm_impl *self = jstrm_cimpl(pub);
     return self->warnings;
@@ -334,6 +336,7 @@ const char *jstrm_strerror(int err)
         case jstrm_err_object_mismatch: return "mismatched }";
         case jstrm_err_str_too_long: return "string is too long";
         case jstrm_err_internal: return "internal error";
+        case jstrm_err_flags: return "unknown flags";
         default: return "unknown error";
     }
 }
@@ -481,13 +484,12 @@ static bool jstrm_append_utf8(char_vector *v, int32_t cp)
     return jstrm_append_bytes(v, b, n);
 }
 
-bool jstrm_utf8_to_json_string(char **out, size_t *out_sz, const char *input,
-                             size_t input_sz)
+char *jstrm_utf8_to_json_string(const char *input, size_t input_sz, size_t *out_sz)
 {
     char_vector v;
     char_vector_init(&v);
     const uint8_t *p = (const uint8_t *)input;
-    const uint8_t *p_end = p + input_sz;
+    const uint8_t *p_end = input_sz ? p + input_sz : p; /* (never NULL + 0) */
     char esc[16];
     const char *piece;
     int width;
@@ -524,16 +526,15 @@ bool jstrm_utf8_to_json_string(char **out, size_t *out_sz, const char *input,
         }
         ok = jstrm_append_bytes(&v, piece, strlen(piece));
     }
-    *out_sz = char_vector_size(&v);
+    size_t sz = char_vector_size(&v);
     ok = ok && jstrm_append_bytes(&v, "", 1); /* NUL terminator */
     if (!ok) {
         char_vector_fini(&v);
-        *out = NULL;
-        *out_sz = 0;
-        return false;
+        if (out_sz != NULL) *out_sz = 0;
+        return NULL;
     }
-    *out = char_vector_begin(&v); /* the caller takes ownership of the data */
-    return true;
+    if (out_sz != NULL) *out_sz = sz;
+    return char_vector_begin(&v); /* the caller takes ownership of the data */
 }
 
 static void jstrm_abandon_document(struct jstrm_impl *self, size_t pos);
@@ -562,7 +563,7 @@ static bool jstrm_error_helper(struct jstrm_impl *self, size_t pos, const char *
         return true;
     }
     if (ok && (self->flags & JSTRM_RECOVER_LINES) && err != jstrm_err_nomem &&
-        err != jstrm_err_cancel && err != jstrm_err_internal) {
+        err != jstrm_err_cancel && err != jstrm_err_internal && err != jstrm_err_flags) {
         ++self->warnings;
         jstrm_abandon_document(self, pos);
         return false;
@@ -1156,6 +1157,12 @@ static bool jstrm_unpaired_high_surrogate(struct jstrm_impl *self, size_t ofs)
 
 static void jstrm_process(struct jstrm_impl *self, bool eof);
 
+/* a reserved flag bit was given to jstrm_init: fatal, before any input */
+static void jstrm_flags_error(struct jstrm_impl *self)
+{
+    (void)jstrm_error_helper(self, 0, "unknown flags", jstrm_err_flags); /* counts the error */
+}
+
 /*
  * Pass input into the parser. Immediately process as much of the input as
  * possible, making SAX callbacks at the appropriate times.
@@ -1163,6 +1170,9 @@ static void jstrm_process(struct jstrm_impl *self, bool eof);
 bool jstrm_update(struct jstrm *pub, const char *input, size_t input_sz)
 {
     struct jstrm_impl *self = jstrm_impl(pub);
+    if (self->errors == 0 && self->bad_flags != 0) {
+        jstrm_flags_error(self);
+    }
     if (self->errors) {
         return false;  // goodbye
     }
@@ -2189,6 +2199,9 @@ static void jstrm_end_of_input(struct jstrm_impl *self)
 bool jstrm_finish(struct jstrm *pub)
 {
     struct jstrm_impl *self = jstrm_impl(pub);
+    if (self->errors == 0 && self->bad_flags != 0) {
+        jstrm_flags_error(self);
+    }
     /*
      * Decode anything still buffered. This only happens when the input ended
      * in the middle of a multi-byte UTF-8 sequence, which is reported now.

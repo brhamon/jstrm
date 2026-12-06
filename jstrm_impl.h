@@ -19,6 +19,12 @@
 /* nesting stack entries kept inside struct jstrm; deeper input uses the heap */
 #define JSTRM_INLINE_STACK 64
 
+/* the flags jstrm_init accepts; the other bits of JSTRM_FLAGS_MASK are reserved */
+#define JSTRM_KNOWN_FLAGS                                                              \
+    (JSTRM_MULTI_VALUE | JSTRM_JSONL | JSTRM_RECOVER_LINES | JSTRM_ALLOW_COMMENTS |    \
+     JSTRM_ALLOW_TRAILING_COMMAS | JSTRM_ALLOW_NAN_INF | JSTRM_JSON5_SYNTAX |          \
+     JSTRM_STRICT_UNICODE)
+
 enum jstrm_scalar_type {
     jstrm_unknown,
     jstrm_null,
@@ -76,8 +82,9 @@ struct jstrm_impl {
     int deferred_precision;
     char *p_begin;
 
+    unsigned bad_flags;    /* reserved flag bits given to jstrm_init (jstrm_err_flags) */
     int errors;
-    int warnings;
+    size_t warnings;
 };
 
 _Static_assert(sizeof(struct jstrm_impl) <= sizeof(struct jstrm),

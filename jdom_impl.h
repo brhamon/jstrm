@@ -31,7 +31,7 @@ struct jdom_doc {
     struct jdom_value root;
     unsigned flags;          /* JDOM_DUP_KEEP_FIRST: new objects look up the first occurrence */
     size_t index;
-    int warnings;
+    size_t warnings;
     size_t truncated;
     int kind;                /* borrowed, owned (arena), or clone (one block) */
     struct jdom_arena arena; /* all documents; a clone's holds only what was added by edits */
@@ -94,6 +94,9 @@ static inline const struct jdom_parser_impl *jdom_parser_cimpl(const struct jdom
 /* ------------------------------------------------------------------- writer */
 
 #define JDOM_WRITER_INLINE_STACK 32
+
+/* the writer options jdom_writer_init accepts (bits 14-31 are reserved) */
+#define JDOM_WRITE_KNOWN_FLAGS 0x3fffu
 #define JDOM_WRITER_BUFFER 4096
 
 /* the contents of struct jdom_writer (jdom.h) */

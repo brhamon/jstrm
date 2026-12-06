@@ -156,7 +156,7 @@ const char *jdom_strerror(int code)
     switch (code) {
         case jdom_err_duplicate_key: return "duplicate object key";
         case jdom_err_too_large: return "string or container is too large";
-        case jdom_err_flags: return "flags not allowed here";
+        case jdom_err_flags: return "flags not allowed here, or unknown flags";
         default: return jstrm_strerror(code);
     }
 }
@@ -482,7 +482,7 @@ static bool jd_err(void *c, size_t ofs, size_t line, size_t col, const char *msg
         return true;
     }
     if ((p->flags & JSTRM_RECOVER_LINES) && err != jstrm_err_nomem && err != jstrm_err_cancel &&
-        err != jstrm_err_internal) {
+        err != jstrm_err_internal && err != jstrm_err_flags) {
         return true; /* the line is abandoned (end_document(false)) */
     }
     /* fatal; if jdom stopped the parse itself, its own error is already recorded */
@@ -546,6 +546,9 @@ void jdom_parser_init(struct jdom_parser *pub, unsigned flags, jdom_document_cb 
     jdom_member_vector_init(&p->pending);
     jdom_frame_vector_init(&p->frames);
     jdom_slot_vector_init(&p->index);
+    if (flags & ~(JSTRM_FLAGS_MASK | JDOM_DUP_MASK)) {
+        set_error(p, jdom_err_flags, "unknown flags"); /* reserved jdom bits */
+    }
 }
 
 void jdom_parser_set_max_string(struct jdom_parser *pub, size_t max_bytes)
@@ -600,7 +603,7 @@ size_t jdom_parser_skipped(const struct jdom_parser *pub)
 
 const struct jdom_value *jdom_root(const struct jdom_doc *doc) { return doc ? &doc->root : NULL; }
 size_t jdom_doc_index(const struct jdom_doc *doc) { return doc ? doc->index : 0; }
-int jdom_doc_warnings(const struct jdom_doc *doc) { return doc ? doc->warnings : 0; }
+size_t jdom_doc_warnings(const struct jdom_doc *doc) { return doc ? doc->warnings : 0; }
 size_t jdom_doc_truncated(const struct jdom_doc *doc) { return doc ? doc->truncated : 0; }
 
 size_t jdom_doc_memory(const struct jdom_doc *doc)
@@ -1873,7 +1876,9 @@ void jdom_writer_init(struct jdom_writer *pub, unsigned flags, jdom_write_cb out
     w->out = out;
     w->cargo = cargo;
     w->flags = flags;
-    w->ok = out != NULL;
+    /* reserved bits, or the unused NONFINITE value, fail every call */
+    w->ok = out != NULL && (flags & ~JDOM_WRITE_KNOWN_FLAGS) == 0 &&
+            (flags & JDOM_WRITE_NONFINITE_MASK) != JDOM_WRITE_NONFINITE_MASK;
     w->stack = w->stack_inline;
     w->stack_cap = JDOM_WRITER_INLINE_STACK;
     /* the locale's decimal point, looked up once */
