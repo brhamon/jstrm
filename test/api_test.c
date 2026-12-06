@@ -26,11 +26,12 @@ static int checks, failures;
 /* ------------------------------------------------------- frozen constants */
 
 /*
- * Values compiled into programs: error codes, flag bits, and storage sizes.
- * The ABI check (test/abi_check.sh) can't see these, since the error codes
- * are anonymous enums passed as int and the flags are macros, so they are
- * pinned here instead. From 1.0 on, changing one needs a new major version;
- * new codes and flags may be added.
+ * Values compiled into programs: error codes, flag bits, and struct sizes
+ * (docs/compatibility.md). The ABI check (test/abi_check.sh) can't see most
+ * of these, since the error codes are anonymous enums passed as int and the
+ * flags are macros, and it runs only on Linux, so they are pinned here. From
+ * 1.0 on, changing one needs a new major version; new codes and flags may be
+ * added.
  */
 #define PIN(expr, value) _Static_assert((expr) == (value), #expr " is part of the ABI")
 
@@ -104,6 +105,10 @@ PIN(JDOM_WRITE_FINAL_NEWLINE, 0x2000u);
 PIN(JSTRM_STORAGE_SIZE, 512);
 PIN(JDOM_PARSER_STORAGE_SIZE, 1024);
 PIN(JDOM_WRITER_STORAGE_SIZE, 4608);
+PIN(sizeof(struct jstrm), JSTRM_STORAGE_SIZE);
+PIN(sizeof(struct jdom_parser), JDOM_PARSER_STORAGE_SIZE);
+PIN(sizeof(struct jdom_writer), JDOM_WRITER_STORAGE_SIZE);
+PIN(sizeof(struct jdom_value), 16); /* arrays of values are walked with pointers */
 
 /* ------------------------------------------------------------------ jstrm */
 

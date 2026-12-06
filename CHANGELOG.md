@@ -1,0 +1,82 @@
+# Changelog
+
+All notable changes to jstrm and jdom. They share one version number;
+[docs/compatibility.md](docs/compatibility.md) says what it promises.
+Before 1.0, any release may break the API or the ABI, and each breaking
+change is listed here.
+
+## Unreleased
+
+Toward 1.0.0: Windows support, a stable ABI, and an API review.
+
+### Breaking changes
+
+- **Opaque structs.** `struct jstrm`, `struct jdom_parser` and
+  `struct jdom_writer` are now storage of a fixed size (`JSTRM_STORAGE_SIZE`
+  = 512, `JDOM_PARSER_STORAGE_SIZE` = 1024, `JDOM_WRITER_STORAGE_SIZE` = 4608
+  bytes) with private contents; they can still go on the stack.
+  `struct jdom_doc` is fully opaque. Code that read their members must use
+  the functions (see `jstrm_flags`, below).
+- **Headers.** `jstrm_vectors.h` is no longer installed, `jdom_vectors.h`
+  declares only `jdom_doc_ptr_vector`, and `jstrm.h` no longer includes
+  `vector.h`. `JSTRM_INLINE_STACK`, `JDOM_WRITER_INLINE_STACK`,
+  `JDOM_WRITER_BUFFER` and `struct jstrm_scalar` are gone from the public
+  headers.
+- **`UNUSED` is renamed `JSTRM_UNUSED`** (`compatibility.h`), so it can't
+  clash with a program's own macro.
+- **`jstrm_utf8_to_json_string`** is now
+  `char *jstrm_utf8_to_json_string(const char *input, size_t input_sz, size_t *output_sz)`.
+  It returns the string, or `NULL` when out of memory, instead of
+  `bool (char **output, size_t *output_sz, input, input_sz)`. Release the
+  result with the new `jstrm_free`, not `free()`.
+- **`jstrm_warnings` and `jdom_doc_warnings` return `size_t`,** not `int`,
+  which could overflow on huge JSON Lines input.
+- **Reserved flag bits are errors,** where they used to be ignored:
+  - jstrm bits 8-15: the new fatal error `jstrm_err_flags` (14), at the first
+    `jstrm_update` or `jstrm_finish`, even with `JSTRM_RECOVER_LINES`
+  - jdom bits 19-31: `jdom_err_flags`
+  - writer bits 14-31, and the unused NONFINITE value `3u << 7`: the writer
+    fails
+- **Exported symbols.** The shared libraries (Linux `.so` and Windows DLLs)
+  export only the documented API and `jdom_doc_ptr_vector_*`. The internal
+  vector functions (`char_vector_*`, `int_vector_*`, `jdom_member_vector_*`
+  and so on) are no longer exported.
+- **Programs.** `jdom_dump`, `main` and `example` take options only before
+  file names, on every platform (glibc's `getopt` used to reorder them).
+
+### Added
+
+- **Windows:** builds and tests with Visual Studio 2026 (MSVC and clang-cl,
+  x64), as static libraries and DLLs. `JSTRM_API`/`JDOM_API`
+  (`jstrm_export.h`) mark the exported functions; static builds define
+  `JSTRM_STATIC`, which CMake and the static pkg-config files pass on.
+  `CMakePresets.json` names the Windows and Linux configurations.
+- **C++:** the headers declare everything `extern "C"`, so C++ programs can
+  link against the libraries (before, they couldn't).
+- `jstrm_free`, for memory that jstrm returns: on Windows a DLL and a
+  program may have different C runtimes.
+- `jstrm_flags`: the flags in effect, including implied ones.
+- `jstrm_err_flags` (14), and `jdom_err_flags` for reserved jdom bits.
+- The `jstrm_err_*` codes and `enum jdom_type` have explicit values, which
+  never change.
+
+### Fixed
+
+- The pkg-config files from the CMake install are relocatable: they find
+  the prefix from their own location, so `cmake --install --prefix X` and
+  moving the installed tree both work. (An absolute `CMAKE_INSTALL_LIBDIR`
+  keeps the configured prefix.)
+
+### Development
+
+- CI on GitHub's hosted runners: every Windows and Linux preset, the unit
+  tests (also in a decimal-comma locale), the fuzz regression inputs,
+  JSONTestSuite, and an ABI check.
+- ABI check: `make abi-check` compares the shared libraries with the ABI
+  recorded in `abi/` (libabigail). `api_test` pins the error codes, flag
+  bits and struct sizes, and an `exports` test checks the exported symbols.
+
+## 0.2.0 - 2026-12-05
+
+First tagged release: the jstrm streaming parser and the jdom DOM (parser,
+editing, writer and streaming writer), with CMake and pkg-config support.

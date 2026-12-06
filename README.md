@@ -20,6 +20,8 @@ NaN/Infinity, and the rest of JSON5.
 | [docs/jstrm.md](docs/jstrm.md) | jstrm API reference: every function, callback, flag, and error code |
 | [docs/jdom.md](docs/jdom.md) | jdom API reference: parsing, accessors, cloning, the writer, options |
 | [docs/jdom_dump.md](docs/jdom_dump.md) | the `jdom_dump` program: options, flags, output, and examples |
+| [docs/compatibility.md](docs/compatibility.md) | what the version number promises: API and ABI stability from 1.0 |
+| [CHANGELOG.md](CHANGELOG.md) | changes in each release, including every breaking change |
 | [notes/dom-design.md](notes/dom-design.md) | jdom's design and the reasons behind it |
 | [state.dot](state.dot) | jstrm's state machine; `make dots` renders it as `state.dot.png` and `state.dot.pdf` (needs Graphviz) |
 
@@ -102,7 +104,8 @@ find_package(jstrm 0.2 REQUIRED)       # or add_subdirectory(path/to/jstrm)
 target_link_libraries(myprog PRIVATE jstrm::jdom)   # or jstrm::jstrm for the parser alone
 ```
 
-Before 1.0, `find_package` accepts only the same minor version (0.2.x).
+Before 1.0, `find_package` accepts only the same minor version (0.2.x); see
+[docs/compatibility.md](docs/compatibility.md).
 
 ### pkg-config
 
@@ -419,7 +422,8 @@ doesn't allow.
 | `jdom_dump.c`, `main.c`, `minimal.c`, `flatten.c`, `example.c` | programs |
 | `prog_util.h` | the programs' portability helpers (options, binary I/O); not installed |
 | `Makefile`, `CMakeLists.txt`, `cmake/`, `*.pc.in` | the builds, CMake package and pkg-config templates |
-| `test/` | unit tests, JSONTestSuite runner, fuzz harnesses |
+| `test/` | unit tests, JSONTestSuite runner, fuzz harnesses, ABI check |
+| `abi/` | the recorded ABI of the shared libraries (libabigail), for `make abi-check` |
 | `notes/` | design notes, test results, reference material |
 | `state.dot` | the state machine diagram (`make dots` renders it with Graphviz) |
 

@@ -458,7 +458,8 @@ The macros give the version of the headers a program was compiled with, and
 `JSTRM_VERSION` suits `#if` tests (`#if JSTRM_VERSION >= 10000`). The
 functions give the version of the library actually linked, which can differ
 with shared libraries. jstrm and jdom are released together and share this
-version.
+version. [compatibility.md](compatibility.md) says what it promises, and
+[CHANGELOG.md](../CHANGELOG.md) lists the changes in each release.
 
 ## Limits
 
