@@ -106,6 +106,8 @@ foreach(lib jstrm jdom)
     string(TOUPPER ${lib} _LIB)
     set_target_properties(${lib} PROPERTIES
         C_EXTENSIONS OFF
+        # export only what JSTRM_API/JDOM_API mark (jstrm_export.h), as on Windows
+        C_VISIBILITY_PRESET hidden
         VERSION ${PROJECT_VERSION}
         SOVERSION ${JSTRM_SOVERSION}
         # building the DLL: JSTRM_API/JDOM_API export (jstrm_export.h)
@@ -199,6 +201,13 @@ if(JSTRM_BUILD_TESTS)
     target_link_libraries(api_test PRIVATE jdom)
     jstrm_warnings(api_test)
     add_test(NAME api_test COMMAND api_test)
+    if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE AND CMAKE_NM)
+        # the shared libraries export the documented API and nothing else
+        add_test(NAME exports
+                 COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM}
+                         -DLIBS=$<TARGET_FILE:jstrm>$<SEMICOLON>$<TARGET_FILE:jdom>
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_exports.cmake)
+    endif()
     if(TARGET jdom_dump AND NOT CMAKE_VERSION VERSION_LESS 3.18)
         # the installed tool works end to end, byte for byte (needs CMake 3.18)
         add_test(NAME jdom_dump

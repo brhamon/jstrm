@@ -45,6 +45,10 @@ dots: state.dot.pdf state.dot.png
 %.dot.png: %.dot
 	dot -O $< -Tpng
 
+# export only what JSTRM_API/JDOM_API mark (jstrm_export.h), as on Windows;
+# this matters once the objects go into a shared library
+$(LIB_OBJECTS) $(JDOM_OBJECTS): CFLAGS += -fvisibility=hidden
+
 $(LIB): $(LIB_OBJECTS)
 	$(AR) rcs $@ $^
 
