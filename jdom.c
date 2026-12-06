@@ -2,6 +2,7 @@
  * Copyright (c) 2026 Brian Hamon
  */
 #include "jdom.h"
+#include "jdom_impl.h"
 
 #include <assert.h>
 #include <inttypes.h>
@@ -155,13 +156,13 @@ const char *jdom_strerror(int code)
     switch (code) {
         case jdom_err_duplicate_key: return "duplicate object key";
         case jdom_err_too_large: return "string or container is too large";
-        case jdom_err_flags: return "flags not allowed here";
+        case jdom_err_flags: return "flags not allowed here, or unknown flags";
         default: return jstrm_strerror(code);
     }
 }
 
 /* record the first fatal error, at the current input position */
-static void set_error(struct jdom_parser *p, int code, const char *msg)
+static void set_error(struct jdom_parser_impl *p, int code, const char *msg)
 {
     if (p->error.code != 0) return;
     p->error.code = code;
@@ -174,7 +175,7 @@ static void set_error(struct jdom_parser *p, int code, const char *msg)
  * JSTRM_RECOVER_LINES the document is dropped and parsing goes on; otherwise
  * parsing stops. Returns the value for the SAX callback to return.
  */
-static bool doc_error(struct jdom_parser *p, int code, const char *msg)
+static bool doc_error(struct jdom_parser_impl *p, int code, const char *msg)
 {
     if (p->flags & JSTRM_RECOVER_LINES) {
         p->poisoned = true; /* dropped at end_document */
@@ -184,7 +185,7 @@ static bool doc_error(struct jdom_parser *p, int code, const char *msg)
     return false;
 }
 
-static bool out_of_memory(struct jdom_parser *p)
+static bool out_of_memory(struct jdom_parser_impl *p)
 {
     set_error(p, jstrm_err_nomem, "out of memory");
     return false;
@@ -192,7 +193,7 @@ static bool out_of_memory(struct jdom_parser *p)
 
 /* ----------------------------------------------------------------- builder */
 
-static void builder_reset(struct jdom_parser *p)
+static void builder_reset(struct jdom_parser_impl *p)
 {
     jdom_member_vector_resize_nostructor(&p->pending, 0);
     jdom_frame_vector_resize_nostructor(&p->frames, 0);
@@ -204,13 +205,13 @@ static void builder_reset(struct jdom_parser *p)
     p->poisoned = false;
 }
 
-static struct jdom_frame *top_frame(struct jdom_parser *p)
+static struct jdom_frame *top_frame(struct jdom_parser_impl *p)
 {
     size_t n = jdom_frame_vector_size(&p->frames);
     return n ? jdom_frame_vector_begin(&p->frames) + n - 1 : NULL;
 }
 
-static bool push_member(struct jdom_parser *p, const char *key, uint32_t key_len,
+static bool push_member(struct jdom_parser_impl *p, const char *key, uint32_t key_len,
                         const struct jdom_value *v)
 {
     /* a direct append: this runs once per value, and the generic push_back
@@ -228,7 +229,7 @@ static bool push_member(struct jdom_parser *p, const char *key, uint32_t key_len
 }
 
 /* a finished value: the root, or the next child of the innermost container */
-static bool add_value(struct jdom_parser *p, const struct jdom_value *v)
+static bool add_value(struct jdom_parser_impl *p, const struct jdom_value *v)
 {
     struct jdom_frame *f = top_frame(p);
     if (f == NULL) {
@@ -254,7 +255,7 @@ static bool add_value(struct jdom_parser *p, const struct jdom_value *v)
 }
 
 /* copy sz bytes into the arena, NUL-terminated */
-static const char *arena_string(struct jdom_parser *p, const char *s, size_t sz)
+static const char *arena_string(struct jdom_parser_impl *p, const char *s, size_t sz)
 {
     char *copy = (char *)arena_alloc(&p->doc.arena, sz + 1, 1);
     if (copy == NULL) return NULL;
@@ -273,7 +274,7 @@ static uint32_t hash_key(const char *key, size_t len)
 }
 
 /* (Re)build object frame f's hash index with cap slots (a power of two). */
-static bool index_build(struct jdom_parser *p, struct jdom_frame *f, size_t cap)
+static bool index_build(struct jdom_parser_impl *p, struct jdom_frame *f, size_t cap)
 {
     if (f->index_cap == 0) f->index_base = jdom_slot_vector_size(&p->index);
     /* f's index is always the last one: indexes of nested objects are gone by
@@ -299,7 +300,7 @@ static bool index_build(struct jdom_parser *p, struct jdom_frame *f, size_t cap)
  * index into pending) if present, 0 if not (adding it to f's index, if any,
  * as the member about to be appended), -1 if out of memory.
  */
-static int find_key(struct jdom_parser *p, struct jdom_frame *f, const char *key, uint32_t len,
+static int find_key(struct jdom_parser_impl *p, struct jdom_frame *f, const char *key, uint32_t len,
                     size_t *found)
 {
     const struct jdom_member *m = jdom_member_vector_begin(&p->pending);
@@ -333,7 +334,7 @@ static int find_key(struct jdom_parser *p, struct jdom_frame *f, const char *key
 
 /* ---------------------------------------------------------- SAX callbacks */
 
-static bool jd_scalar(struct jdom_parser *p, struct jdom_value *v)
+static bool jd_scalar(struct jdom_parser_impl *p, struct jdom_value *v)
 {
     if (p->poisoned) return true;
     return add_value(p, v);
@@ -377,7 +378,7 @@ static bool jd_dbl(void *c, double d, int precision)
 
 static bool jd_str(void *c, const char *s, size_t sz)
 {
-    struct jdom_parser *p = c;
+    struct jdom_parser_impl *p = c;
     if (p->poisoned) return true;
     if (sz > UINT32_MAX) return doc_error(p, jdom_err_too_large, "string is too long");
     struct jdom_value v = {JDOM_STRING, (uint32_t)sz, {0}};
@@ -386,7 +387,7 @@ static bool jd_str(void *c, const char *s, size_t sz)
     return add_value(p, &v);
 }
 
-static bool jd_start(struct jdom_parser *p, int type)
+static bool jd_start(struct jdom_parser_impl *p, int type)
 {
     if (p->poisoned) return true;
     jdom_frame_vector *fr = &p->frames;
@@ -407,7 +408,7 @@ static bool jd_sobj(void *c) { return jd_start(c, JDOM_OBJECT); }
 /* the innermost container is complete: move its children into the arena */
 static bool jd_end(void *c)
 {
-    struct jdom_parser *p = c;
+    struct jdom_parser_impl *p = c;
     if (p->poisoned) return true;
     struct jdom_frame f = *top_frame(p);
     size_t n = jdom_member_vector_size(&p->pending) - f.start;
@@ -444,7 +445,7 @@ static bool jd_end(void *c)
 
 static bool jd_key(void *c, const char *key, size_t sz)
 {
-    struct jdom_parser *p = c;
+    struct jdom_parser_impl *p = c;
     if (p->poisoned) return true;
     if (sz > UINT32_MAX) return doc_error(p, jdom_err_too_large, "key is too long");
     struct jdom_frame *f = top_frame(p);
@@ -474,14 +475,14 @@ static bool jd_key(void *c, const char *key, size_t sz)
 
 static bool jd_err(void *c, size_t ofs, size_t line, size_t col, const char *msg, int err)
 {
-    struct jdom_parser *p = c;
+    struct jdom_parser_impl *p = c;
     bool unicode = err == jstrm_err_utf8_decode || err == jstrm_err_utf16_decode;
     if (unicode && !(p->flags & JSTRM_STRICT_UNICODE)) {
         ++p->doc.warnings; /* replaced with U+FFFD; parsing continues */
         return true;
     }
     if ((p->flags & JSTRM_RECOVER_LINES) && err != jstrm_err_nomem && err != jstrm_err_cancel &&
-        err != jstrm_err_internal) {
+        err != jstrm_err_internal && err != jstrm_err_flags) {
         return true; /* the line is abandoned (end_document(false)) */
     }
     /* fatal; if jdom stopped the parse itself, its own error is already recorded */
@@ -495,11 +496,11 @@ static bool jd_err(void *c, size_t ofs, size_t line, size_t col, const char *msg
     return true;
 }
 
-static struct jdom_doc *take_doc(struct jdom_parser *p);
+static struct jdom_doc *take_doc(struct jdom_parser_impl *p);
 
 static bool jd_doc(void *c, bool complete)
 {
-    struct jdom_parser *p = c;
+    struct jdom_parser_impl *p = c;
     if (!complete || p->poisoned) {
         ++p->skipped;
         builder_reset(p);
@@ -530,41 +531,49 @@ static const struct jstrm_sax jdom_sax = {
 
 /* ------------------------------------------------------------------ parser */
 
-void jdom_parser_init(struct jdom_parser *p, unsigned flags, jdom_document_cb cb, void *cargo)
+void jdom_parser_init(struct jdom_parser *pub, unsigned flags, jdom_document_cb cb, void *cargo)
 {
+    struct jdom_parser_impl *p = jdom_parser_impl(pub);
     memset(p, 0, sizeof(*p));
     p->flags = flags;
     p->cb = cb;
     p->cargo = cargo;
     jstrm_init(&p->sax, &jdom_sax, p, flags);
-    p->flags = p->sax.flags | (flags & ~JSTRM_FLAGS_MASK); /* with jstrm's implied flags */
+    p->flags = jstrm_flags(&p->sax) | (flags & ~JSTRM_FLAGS_MASK); /* with jstrm's implied flags */
     p->doc.kind = DOC_BORROWED;
     p->doc.flags = (flags & JDOM_DUP_MASK) == JDOM_DUP_KEEP_FIRST ? JDOM_DUP_KEEP_FIRST : 0;
     arena_init(&p->doc.arena);
     jdom_member_vector_init(&p->pending);
     jdom_frame_vector_init(&p->frames);
     jdom_slot_vector_init(&p->index);
+    if (flags & ~(JSTRM_FLAGS_MASK | JDOM_DUP_MASK)) {
+        set_error(p, jdom_err_flags, "unknown flags"); /* reserved jdom bits */
+    }
 }
 
-void jdom_parser_set_max_string(struct jdom_parser *p, size_t max_bytes)
+void jdom_parser_set_max_string(struct jdom_parser *pub, size_t max_bytes)
 {
+    struct jdom_parser_impl *p = jdom_parser_impl(pub);
     jstrm_set_max_string(&p->sax, max_bytes);
 }
 
-void jdom_parser_set_max_depth(struct jdom_parser *p, unsigned max_depth)
+void jdom_parser_set_max_depth(struct jdom_parser *pub, unsigned max_depth)
 {
+    struct jdom_parser_impl *p = jdom_parser_impl(pub);
     jstrm_set_max_depth(&p->sax, max_depth);
 }
 
-bool jdom_parser_update(struct jdom_parser *p, const char *input, size_t sz)
+bool jdom_parser_update(struct jdom_parser *pub, const char *input, size_t sz)
 {
+    struct jdom_parser_impl *p = jdom_parser_impl(pub);
     if (p->error.code != 0) return false;
     jstrm_update(&p->sax, input, sz);
     return p->error.code == 0;
 }
 
-bool jdom_parser_finish(struct jdom_parser *p)
+bool jdom_parser_finish(struct jdom_parser *pub)
 {
+    struct jdom_parser_impl *p = jdom_parser_impl(pub);
     jstrm_finish(&p->sax);
     jdom_member_vector_fini(&p->pending);
     jdom_frame_vector_fini(&p->frames);
@@ -574,15 +583,27 @@ bool jdom_parser_finish(struct jdom_parser *p)
     return p->error.code == 0;
 }
 
-const struct jdom_error *jdom_parser_error(const struct jdom_parser *p) { return &p->error; }
-size_t jdom_parser_documents(const struct jdom_parser *p) { return p->documents; }
-size_t jdom_parser_skipped(const struct jdom_parser *p) { return p->skipped; }
+const struct jdom_error *jdom_parser_error(const struct jdom_parser *pub)
+{
+    const struct jdom_parser_impl *p = jdom_parser_cimpl(pub);
+    return &p->error;
+}
+size_t jdom_parser_documents(const struct jdom_parser *pub)
+{
+    const struct jdom_parser_impl *p = jdom_parser_cimpl(pub);
+    return p->documents;
+}
+size_t jdom_parser_skipped(const struct jdom_parser *pub)
+{
+    const struct jdom_parser_impl *p = jdom_parser_cimpl(pub);
+    return p->skipped;
+}
 
 /* --------------------------------------------------------------- documents */
 
 const struct jdom_value *jdom_root(const struct jdom_doc *doc) { return doc ? &doc->root : NULL; }
 size_t jdom_doc_index(const struct jdom_doc *doc) { return doc ? doc->index : 0; }
-int jdom_doc_warnings(const struct jdom_doc *doc) { return doc ? doc->warnings : 0; }
+size_t jdom_doc_warnings(const struct jdom_doc *doc) { return doc ? doc->warnings : 0; }
 size_t jdom_doc_truncated(const struct jdom_doc *doc) { return doc ? doc->truncated : 0; }
 
 size_t jdom_doc_memory(const struct jdom_doc *doc)
@@ -853,7 +874,7 @@ size_t jdom_truncated_size(const struct jdom_value *v) { return jdom_is_truncate
  * at least half full, its blocks are handed over; otherwise an exact-size
  * clone wastes less memory than a mostly empty block per document.
  */
-static struct jdom_doc *take_doc(struct jdom_parser *p)
+static struct jdom_doc *take_doc(struct jdom_parser_impl *p)
 {
     size_t used, cap;
     arena_usage(&p->doc.arena, &used, &cap);
@@ -910,12 +931,13 @@ struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags, struct 
         return NULL;
     }
     struct parse_one one = {NULL};
-    struct jdom_parser p;
-    jdom_parser_init(&p, flags, keep_one, &one);
-    p.take = true;
-    jdom_parser_update(&p, json, sz);
-    bool ok = jdom_parser_finish(&p);
-    copy_error(err, &p.error);
+    struct jdom_parser pub;
+    jdom_parser_init(&pub, flags, keep_one, &one);
+    struct jdom_parser_impl *p = jdom_parser_impl(&pub);
+    p->take = true;
+    jdom_parser_update(&pub, json, sz);
+    bool ok = jdom_parser_finish(&pub);
+    copy_error(err, &p->error);
     if (!ok) {
         jdom_doc_free(one.doc);
         return NULL;
@@ -924,7 +946,7 @@ struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags, struct 
 }
 
 struct parse_all {
-    struct jdom_parser *p;
+    struct jdom_parser_impl *p;
     jdom_doc_ptr_vector *docs;
 };
 
@@ -944,13 +966,14 @@ static bool keep_all(void *cargo, const struct jdom_doc *doc)
 bool jdom_parse_all(const char *json, size_t sz, unsigned flags, jdom_doc_ptr_vector *docs,
                     struct jdom_error *err)
 {
-    struct jdom_parser p;
-    struct parse_all pa = {&p, docs};
-    jdom_parser_init(&p, flags | JSTRM_MULTI_VALUE, keep_all, &pa);
-    p.take = true;
-    jdom_parser_update(&p, json, sz);
-    bool ok = jdom_parser_finish(&p);
-    copy_error(err, &p.error);
+    struct jdom_parser pub;
+    struct jdom_parser_impl *p = jdom_parser_impl(&pub);
+    struct parse_all pa = {p, docs};
+    jdom_parser_init(&pub, flags | JSTRM_MULTI_VALUE, keep_all, &pa);
+    p->take = true;
+    jdom_parser_update(&pub, json, sz);
+    bool ok = jdom_parser_finish(&pub);
+    copy_error(err, &p->error);
     return ok;
 }
 
@@ -1494,19 +1517,19 @@ const struct jdom_value *jdom_pointer(const struct jdom_value *root, const char 
 #define WS_OBJECT 1u
 #define WS_ENTRIES 2u
 
-static bool w_fail(struct jdom_writer *w)
+static bool w_fail(struct jdom_writer_impl *w)
 {
     w->ok = false;
     return false;
 }
 
-static void w_flush(struct jdom_writer *w)
+static void w_flush(struct jdom_writer_impl *w)
 {
     if (w->ok && w->n != 0) w->ok = w->out(w->cargo, w->buf, w->n);
     w->n = 0;
 }
 
-static void w_put(struct jdom_writer *w, const char *s, size_t n)
+static void w_put(struct jdom_writer_impl *w, const char *s, size_t n)
 {
     if (n > sizeof(w->buf) - w->n) {
         w_flush(w);
@@ -1519,20 +1542,20 @@ static void w_put(struct jdom_writer *w, const char *s, size_t n)
     w->n += n;
 }
 
-static void w_char(struct jdom_writer *w, char c)
+static void w_char(struct jdom_writer_impl *w, char c)
 {
     if (w->n == sizeof(w->buf)) w_flush(w);
     w->buf[w->n++] = c;
 }
 
-static void w_line_break(struct jdom_writer *w)
+static void w_line_break(struct jdom_writer_impl *w)
 {
     if (w->flags & JDOM_WRITE_CRLF) w_char(w, '\r');
     w_char(w, '\n');
 }
 
 /* in indented output, a line break and the indentation for depth */
-static void w_indent(struct jdom_writer *w, unsigned depth)
+static void w_indent(struct jdom_writer_impl *w, unsigned depth)
 {
     unsigned indent = w->flags & JDOM_WRITE_INDENT_MASK;
     if (indent == 0) return;
@@ -1557,7 +1580,7 @@ static void w_indent(struct jdom_writer *w, unsigned depth)
 
 static const char hex_digits[] = "0123456789abcdef";
 
-static void w_u_escape(struct jdom_writer *w, unsigned c)
+static void w_u_escape(struct jdom_writer_impl *w, unsigned c)
 {
     char e[6] = {'\\', 'u', hex_digits[(c >> 12) & 0xf], hex_digits[(c >> 8) & 0xf],
                  hex_digits[(c >> 4) & 0xf], hex_digits[c & 0xf]};
@@ -1586,7 +1609,7 @@ static size_t utf8_decode(const unsigned char *s, size_t avail, uint32_t *cp)
 }
 
 /* a string's quoted, escaped form (s is valid UTF-8) */
-static void w_string(struct jdom_writer *w, const char *s, size_t len)
+static void w_string(struct jdom_writer_impl *w, const char *s, size_t len)
 {
     const unsigned char *p = (const unsigned char *)s;
     unsigned flags = w->flags;
@@ -1655,7 +1678,7 @@ static char *format_u64(char *end, uint64_t u)
     return end;
 }
 
-static void w_int64(struct jdom_writer *w, int64_t i)
+static void w_int64(struct jdom_writer_impl *w, int64_t i)
 {
     char num[24];
     char *end = num + sizeof(num);
@@ -1664,7 +1687,7 @@ static void w_int64(struct jdom_writer *w, int64_t i)
     w_put(w, p, (size_t)(end - p));
 }
 
-static void w_uint64(struct jdom_writer *w, uint64_t u)
+static void w_uint64(struct jdom_writer_impl *w, uint64_t u)
 {
     char num[24];
     char *end = num + sizeof(num);
@@ -1784,7 +1807,7 @@ static size_t fast_g(char *out, double d, int P)
  * round-trip form. Returns false for a NaN or infinity under
  * JDOM_WRITE_NONFINITE_ERROR.
  */
-static bool w_double(struct jdom_writer *w, double d, unsigned prec)
+static bool w_double(struct jdom_writer_impl *w, double d, unsigned prec)
 {
     if (!isfinite(d)) {
         switch (w->flags & JDOM_WRITE_NONFINITE_MASK) {
@@ -1846,13 +1869,16 @@ static bool w_double(struct jdom_writer *w, double d, unsigned prec)
     return true;
 }
 
-void jdom_writer_init(struct jdom_writer *w, unsigned flags, jdom_write_cb out, void *cargo)
+void jdom_writer_init(struct jdom_writer *pub, unsigned flags, jdom_write_cb out, void *cargo)
 {
-    memset(w, 0, offsetof(struct jdom_writer, buf));
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
+    memset(w, 0, offsetof(struct jdom_writer_impl, buf));
     w->out = out;
     w->cargo = cargo;
     w->flags = flags;
-    w->ok = out != NULL;
+    /* reserved bits, or the unused NONFINITE value, fail every call */
+    w->ok = out != NULL && (flags & ~JDOM_WRITE_KNOWN_FLAGS) == 0 &&
+            (flags & JDOM_WRITE_NONFINITE_MASK) != JDOM_WRITE_NONFINITE_MASK;
     w->stack = w->stack_inline;
     w->stack_cap = JDOM_WRITER_INLINE_STACK;
     /* the locale's decimal point, looked up once */
@@ -1866,7 +1892,7 @@ void jdom_writer_init(struct jdom_writer *w, unsigned flags, jdom_write_cb out, 
 }
 
 /* before any value: check the structure, and write the separator */
-static bool w_before_value(struct jdom_writer *w)
+static bool w_before_value(struct jdom_writer_impl *w)
 {
     if (!w->ok) return false;
     if (w->depth == 0) return w->done ? w_fail(w) : true;
@@ -1883,7 +1909,7 @@ static bool w_before_value(struct jdom_writer *w)
 }
 
 /* after a complete value (a scalar, or a container's end) */
-static bool w_after_value(struct jdom_writer *w)
+static bool w_after_value(struct jdom_writer_impl *w)
 {
     if (w->depth == 0) {
         w->done = true;
@@ -1892,7 +1918,7 @@ static bool w_after_value(struct jdom_writer *w)
     return w->ok;
 }
 
-static bool w_begin(struct jdom_writer *w, uint8_t type)
+static bool w_begin(struct jdom_writer_impl *w, uint8_t type)
 {
     if (!w_before_value(w)) return false;
     if (w->depth == w->stack_cap) {
@@ -1914,7 +1940,7 @@ static bool w_begin(struct jdom_writer *w, uint8_t type)
     return w->ok;
 }
 
-static bool w_end(struct jdom_writer *w, uint8_t type)
+static bool w_end(struct jdom_writer_impl *w, uint8_t type)
 {
     if (!w->ok) return false;
     if (w->depth == 0 || (w->stack[w->depth - 1] & WS_OBJECT) != type || w->after_key) {
@@ -1926,13 +1952,29 @@ static bool w_end(struct jdom_writer *w, uint8_t type)
     return w_after_value(w);
 }
 
-bool jdom_writer_begin_array(struct jdom_writer *w) { return w && w_begin(w, 0); }
-bool jdom_writer_end_array(struct jdom_writer *w) { return w && w_end(w, 0); }
-bool jdom_writer_begin_object(struct jdom_writer *w) { return w && w_begin(w, WS_OBJECT); }
-bool jdom_writer_end_object(struct jdom_writer *w) { return w && w_end(w, WS_OBJECT); }
+bool jdom_writer_begin_array(struct jdom_writer *pub)
+{
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
+    return w && w_begin(w, 0);
+}
+bool jdom_writer_end_array(struct jdom_writer *pub)
+{
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
+    return w && w_end(w, 0);
+}
+bool jdom_writer_begin_object(struct jdom_writer *pub)
+{
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
+    return w && w_begin(w, WS_OBJECT);
+}
+bool jdom_writer_end_object(struct jdom_writer *pub)
+{
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
+    return w && w_end(w, WS_OBJECT);
+}
 
 /* a key that is already known to be valid UTF-8 */
-static bool w_key(struct jdom_writer *w, const char *key, size_t len)
+static bool w_key(struct jdom_writer_impl *w, const char *key, size_t len)
 {
     if (!w->ok) return false;
     if (w->depth == 0 || !(w->stack[w->depth - 1] & WS_OBJECT) || w->after_key) {
@@ -1949,51 +1991,58 @@ static bool w_key(struct jdom_writer *w, const char *key, size_t len)
     return w->ok;
 }
 
-bool jdom_writer_key(struct jdom_writer *w, const char *key, size_t len)
+bool jdom_writer_key(struct jdom_writer *pub, const char *key, size_t len)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL) return false;
     if ((key == NULL && len != 0) || !utf8_valid(key, len)) return w_fail(w);
     return w_key(w, key, len);
 }
 
-bool jdom_writer_null(struct jdom_writer *w)
+bool jdom_writer_null(struct jdom_writer *pub)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL || !w_before_value(w)) return false;
     w_put(w, "null", 4);
     return w_after_value(w);
 }
 
-bool jdom_writer_bool(struct jdom_writer *w, bool b)
+bool jdom_writer_bool(struct jdom_writer *pub, bool b)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL || !w_before_value(w)) return false;
     if (b) w_put(w, "true", 4);
     else w_put(w, "false", 5);
     return w_after_value(w);
 }
 
-bool jdom_writer_int64(struct jdom_writer *w, int64_t i)
+bool jdom_writer_int64(struct jdom_writer *pub, int64_t i)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL || !w_before_value(w)) return false;
     w_int64(w, i);
     return w_after_value(w);
 }
 
-bool jdom_writer_uint64(struct jdom_writer *w, uint64_t u)
+bool jdom_writer_uint64(struct jdom_writer *pub, uint64_t u)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL || !w_before_value(w)) return false;
     w_uint64(w, u);
     return w_after_value(w);
 }
 
-bool jdom_writer_double(struct jdom_writer *w, double d)
+bool jdom_writer_double(struct jdom_writer *pub, double d)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL || !w_before_value(w)) return false;
     if (!w_double(w, d, PREC_NONE)) return w_fail(w);
     return w_after_value(w);
 }
 
-bool jdom_writer_string(struct jdom_writer *w, const char *s, size_t len)
+bool jdom_writer_string(struct jdom_writer *pub, const char *s, size_t len)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL) return false;
     if ((s == NULL && len != 0) || !utf8_valid(s, len)) return w_fail(w);
     if (!w_before_value(w)) return false;
@@ -2002,14 +2051,24 @@ bool jdom_writer_string(struct jdom_writer *w, const char *s, size_t len)
 }
 
 /* a scalar from a tree, or the start of a container */
-static bool w_tree_value(struct jdom_writer *w, const struct jdom_value *v)
+static bool w_tree_value(struct jdom_writer_impl *w, const struct jdom_value *v)
 {
     switch (TYPE(v)) {
         case JDOM_ARRAY: return w_begin(w, 0);
         case JDOM_OBJECT: return w_begin(w, WS_OBJECT);
-        case JDOM_BOOL: return jdom_writer_bool(w, v->u.b);
-        case JDOM_INT: return jdom_writer_int64(w, v->u.i);
-        case JDOM_UINT: return jdom_writer_uint64(w, v->u.u);
+        case JDOM_BOOL:
+            if (!w_before_value(w)) return false;
+            if (v->u.b) w_put(w, "true", 4);
+            else w_put(w, "false", 5);
+            return w_after_value(w);
+        case JDOM_INT:
+            if (!w_before_value(w)) return false;
+            w_int64(w, v->u.i);
+            return w_after_value(w);
+        case JDOM_UINT:
+            if (!w_before_value(w)) return false;
+            w_uint64(w, v->u.u);
+            return w_after_value(w);
         case JDOM_DOUBLE:
             if (!w_before_value(w)) return false;
             if (!w_double(w, v->u.d, (v->tag >> TAG_PREC_SHIFT) & TAG_PREC_MASK)) return w_fail(w);
@@ -2018,7 +2077,10 @@ static bool w_tree_value(struct jdom_writer *w, const struct jdom_value *v)
             if (!w_before_value(w)) return false;
             w_string(w, v->u.s, v->len);
             return w_after_value(w);
-        default: return jdom_writer_null(w);
+        default:
+            if (!w_before_value(w)) return false;
+            w_put(w, "null", 4);
+            return w_after_value(w);
     }
 }
 
@@ -2066,8 +2128,9 @@ static bool sort_members(struct sort_buffer *sb, const struct jdom_value *o)
     return true;
 }
 
-bool jdom_writer_value(struct jdom_writer *w, const struct jdom_value *v)
+bool jdom_writer_value(struct jdom_writer *pub, const struct jdom_value *v)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL) return false;
     if (v == NULL) return w_fail(w);
     bool sort = (w->flags & JDOM_WRITE_SORT_KEYS) != 0;
@@ -2114,8 +2177,9 @@ bool jdom_writer_value(struct jdom_writer *w, const struct jdom_value *v)
     return w->ok;
 }
 
-bool jdom_writer_finish(struct jdom_writer *w)
+bool jdom_writer_finish(struct jdom_writer *pub)
 {
+    struct jdom_writer_impl *w = jdom_writer_impl(pub);
     if (w == NULL) return false;
     w_flush(w);
     if (w->stack != w->stack_inline) JDOM_FREE(w->stack);

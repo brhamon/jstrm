@@ -757,7 +757,11 @@ the borrowed documents it delivers, belong to one thread.
 - `jdom.h`, `jdom.c`: the library. The arena and builder are internal to
   jdom.c.
 - `jdom_vectors.{h,c}`: vector.h instantiations for the builder's scratch
-  stacks and `jdom_doc_ptr_vector`.
+  stacks and `jdom_doc_ptr_vector`. Since 1.0 the header declares only the
+  public `jdom_doc_ptr_vector`.
+- `jdom_impl.h` (private, not installed): `struct jdom_doc`, the contents of
+  the fixed-size `struct jdom_parser` and `struct jdom_writer`, and the
+  builder's vectors. `jstrm_impl.h` does the same for `struct jstrm`.
 - `libjdom.a`, in the same directory as jstrm, linked before `libjstrm.a`.
 - `jstrm.c`/`jstrm.h`: add `jstrm_position`.
 - `test/jdom_test.c`: unit tests with sanitizers and allocation-failure

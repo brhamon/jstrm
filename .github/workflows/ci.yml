@@ -42,6 +42,13 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           "Visual Studio: $vs"
+          # clang-cl: use Visual Studio's own, which matches its C++ library;
+          # the runner's separate LLVM install can be too old for it (STL1000)
+          $vsllvm = "$vs\VC\Tools\Llvm\x64\bin"
+          if (Test-Path "$vsllvm\clang-cl.exe") {
+            $env:PATH = "$vsllvm;$env:PATH"
+            & "$vsllvm\clang-cl.exe" --version | Select-Object -First 1
+          }
           cmake --version | Select-Object -First 1
           cmake --preset ${{ matrix.preset }}
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -112,3 +119,24 @@ jobs:
             done
           done
           exit $status
+
+  # The shared libraries' ABI against the baseline in abi/ (test/abi_check.sh).
+  # libabigail reads only its own major ABIXML version, and abi/ is ABIXML 3.0
+  # (libabigail 3.0), which Ubuntu's runners don't have, so this runs in a
+  # Debian image that does. Error codes and flag values are pinned by api_test.
+  abi:
+    name: ABI check
+    runs-on: ubuntu-latest
+    container: debian:forky
+    timeout-minutes: 30
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update
+          # git and ca-certificates: actions/checkout clones over HTTPS with git
+          apt-get install -y --no-install-recommends ca-certificates git \
+            gcc libc6-dev make cmake abigail-tools
+          abidw --version
+      - uses: actions/checkout@v5
+      - name: Compare with abi/
+        run: test/abi_check.sh

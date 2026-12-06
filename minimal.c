@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Brian Hamon
  */
+#include <assert.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdbool.h>
@@ -311,9 +312,9 @@ static bool minimal_key(void *_ctx, const char *name, size_t sz)
 
     ++ctx->stats.nbr_key;
     if ((ctx->flags & MINIMAL_QUIET) == 0) {
-        char *p_esc = NULL;
         size_t p_esc_sz;
-        ok = jstrm_utf8_to_json_string(&p_esc, &p_esc_sz, name, sz);
+        char *p_esc = jstrm_utf8_to_json_string(name, sz, &p_esc_sz);
+        ok = p_esc != NULL;
         if (ok) {
             if (lvl->index) {
                 printf(",");
@@ -337,9 +338,9 @@ static bool minimal_string(void *_ctx, const char *str, size_t sz)
 
     ++ctx->stats.nbr_string;
     if ((ctx->flags & MINIMAL_QUIET) == 0) {
-        char *p_esc;
         size_t p_esc_sz;
-        ok = jstrm_utf8_to_json_string(&p_esc, &p_esc_sz, str, sz);
+        char *p_esc = jstrm_utf8_to_json_string(str, sz, &p_esc_sz);
+        ok = p_esc != NULL;
         if (ok) {
             if (lvl && !lvl->is_obj && lvl->index) {
                 printf(",");
@@ -363,7 +364,7 @@ static bool minimal_string(void *_ctx, const char *str, size_t sz)
     return ok;
 }
 
-static bool minimal_parse_error(void *_ctx UNUSED, size_t ofs,
+static bool minimal_parse_error(void *_ctx JSTRM_UNUSED, size_t ofs,
                                 size_t line_nbr, size_t col_nbr, const char *msg, int err)
 {
     fprintf(stderr, "err %d: ofs=%zu l=%zu c=%zu %s\n", err, ofs, line_nbr, col_nbr, msg);

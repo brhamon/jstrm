@@ -526,6 +526,62 @@ static void stream_tests(void)
                           strcmp(jdom_strerror(jstrm_err_syntax), "syntax error") == 0);
 }
 
+static bool count_docs(void *cargo, const struct jdom_doc *doc)
+{
+    (void)doc;
+    ++*(int *)cargo;
+    return true;
+}
+
+static bool discard_out(void *cargo, const char *bytes, size_t n)
+{
+    (void)cargo;
+    (void)bytes;
+    (void)n;
+    return true;
+}
+
+/* reserved flag bits fail cleanly instead of being ignored */
+static void reserved_flag_tests(void)
+{
+    struct jdom_error err;
+    /* jdom's bits 19-31 */
+    static const unsigned jdom_bits[] = {1u << 19, 1u << 31, JDOM_DUP_LAST_WINS | (1u << 24)};
+    for (size_t i = 0; i < sizeof(jdom_bits) / sizeof(jdom_bits[0]); ++i) {
+        struct jdom_doc *d = jdom_parse("[1]", 3, jdom_bits[i], &err);
+        CHECK("reserved jdom bits: jdom_parse", d == NULL && err.code == jdom_err_flags);
+        jdom_doc_free(d);
+        int n = 0;
+        struct jdom_parser p;
+        jdom_parser_init(&p, jdom_bits[i] | JSTRM_RECOVER_LINES, count_docs, &n);
+        bool updated = jdom_parser_update(&p, "1\n2\n", 4);
+        bool finished = jdom_parser_finish(&p);
+        CHECK("reserved jdom bits: parser", !updated && !finished && n == 0 &&
+                                                jdom_parser_error(&p)->code == jdom_err_flags);
+    }
+    /* jstrm's bits 8-15, through jdom: fatal even when recovering lines */
+    jdom_doc_ptr_vector docs;
+    jdom_doc_ptr_vector_init(&docs);
+    bool ok = jdom_parse_all("1\n2\n", 4, JSTRM_RECOVER_LINES | (1u << 12), &docs, &err);
+    CHECK("reserved jstrm bits: parse_all", !ok && err.code == jstrm_err_flags &&
+                                                jdom_doc_ptr_vector_size(&docs) == 0);
+    jdom_doc_ptr_vector_fini(&docs);
+    /* writer bits 14-31, and the unused NONFINITE value */
+    struct jdom_doc *d = jdom_parse("[1]", 3, 0, NULL);
+    static const unsigned write_bits[] = {1u << 14, 1u << 31, 3u << 7};
+    for (size_t i = 0; i < sizeof(write_bits) / sizeof(write_bits[0]); ++i) {
+        CHECK("reserved writer bits: write_string", jdom_write_string(jdom_root(d), write_bits[i], NULL) == NULL);
+        struct jdom_writer w;
+        jdom_writer_init(&w, write_bits[i], discard_out, NULL);
+        CHECK("reserved writer bits: begin", !jdom_writer_begin_array(&w));
+        CHECK("reserved writer bits: finish", !jdom_writer_finish(&w));
+    }
+    char *s = jdom_write_string(jdom_root(d), 0x3fffu & ~JDOM_WRITE_NONFINITE_MASK, NULL);
+    CHECK("all known writer bits", s != NULL);
+    jdom_free(s);
+    jdom_doc_free(d);
+}
+
 static void parse_all_tests(void)
 {
     jdom_doc_ptr_vector docs;
@@ -1240,6 +1296,9 @@ static void round_trip(const char *name, const char *buf, size_t sz, bool expect
 
 int main(int argc, char *argv[])
 {
+    /* the fixed storage is part of the ABI: its size changes only with the major version */
+    CHECK("parser storage", sizeof(struct jdom_parser) == JDOM_PARSER_STORAGE_SIZE);
+    CHECK("writer storage", sizeof(struct jdom_writer) == JDOM_WRITER_STORAGE_SIZE);
     accessor_tests();
     number_tests();
     duplicate_tests();
@@ -1248,6 +1307,7 @@ int main(int argc, char *argv[])
     writer_tests();
     stream_tests();
     parse_all_tests();
+    reserved_flag_tests();
     alloc_failure_tests();
     modify_tests();
     borrowed_tests();

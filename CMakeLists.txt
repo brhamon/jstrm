@@ -58,7 +58,7 @@ if(_jstrm_top_level AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
 endif()
 
 # Before 1.0, any minor release may change the ABI, so the soname carries the
-# minor version (libjstrm.so.0.2); from 1.0 on, only the major version.
+# minor version (libjstrm.so.0.3); from 1.0 on, only the major version.
 if(PROJECT_VERSION_MAJOR EQUAL 0)
     set(JSTRM_SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR})
     set(JSTRM_COMPAT SameMinorVersion)
@@ -91,7 +91,7 @@ function(jstrm_warnings target)
     endif()
 endfunction()
 
-set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_export.h jstrm_vectors.h vector.h compatibility.h)
+set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_export.h vector.h compatibility.h)
 set(JDOM_PUBLIC_HEADERS jdom.h jdom_vectors.h)
 
 # ------------------------------------------------------------------ libraries
@@ -106,6 +106,8 @@ foreach(lib jstrm jdom)
     string(TOUPPER ${lib} _LIB)
     set_target_properties(${lib} PROPERTIES
         C_EXTENSIONS OFF
+        # export only what JSTRM_API/JDOM_API mark (jstrm_export.h), as on Windows
+        C_VISIBILITY_PRESET hidden
         VERSION ${PROJECT_VERSION}
         SOVERSION ${JSTRM_SOVERSION}
         # building the DLL: JSTRM_API/JDOM_API export (jstrm_export.h)
@@ -141,7 +143,7 @@ if(JSTRM_BUILD_TOOLS)
         if(MSVC)
             # strerror, _open: the suggested *_s replacements aren't portable C
             target_compile_definitions(${prog} PRIVATE _CRT_SECURE_NO_WARNINGS)
-            # unreferenced parameters: the callbacks mark theirs UNUSED, which
+            # unreferenced parameters: the callbacks mark theirs JSTRM_UNUSED, which
             # MSVC can't express; gcc and clang still check them
             target_compile_options(${prog} PRIVATE /wd4100)
         endif()
@@ -199,6 +201,24 @@ if(JSTRM_BUILD_TESTS)
     target_link_libraries(api_test PRIVATE jdom)
     jstrm_warnings(api_test)
     add_test(NAME api_test COMMAND api_test)
+    # the headers work from C++ and link against the C libraries (extern "C")
+    include(CheckLanguage)
+    check_language(CXX)
+    if(CMAKE_CXX_COMPILER)
+        enable_language(CXX)
+        add_executable(cxx_test test/cxx_test.cpp)
+        set_target_properties(cxx_test PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS OFF)
+        target_link_libraries(cxx_test PRIVATE jdom)
+        jstrm_warnings(cxx_test)
+        add_test(NAME cxx_test COMMAND cxx_test)
+    endif()
+    if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE AND CMAKE_NM)
+        # the shared libraries export the documented API and nothing else
+        add_test(NAME exports
+                 COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM}
+                         -DLIBS=$<TARGET_FILE:jstrm>$<SEMICOLON>$<TARGET_FILE:jdom>
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_exports.cmake)
+    endif()
     if(TARGET jdom_dump AND NOT CMAKE_VERSION VERSION_LESS 3.18)
         # the installed tool works end to end, byte for byte (needs CMake 3.18)
         add_test(NAME jdom_dump

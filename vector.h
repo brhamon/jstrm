@@ -426,7 +426,7 @@ static inline Type Name ## _vector_back(Name ## _vector *self) { \
     return r; \
 } \
 Api void Name ## _vector_back_ref(Name ## _vector *self, Type *value_ptr); \
-Api int Name ## _vector_compare_iter(Name ## _vector *self UNUSED, \
+Api int Name ## _vector_compare_iter(Name ## _vector *self JSTRM_UNUSED, \
         Type const *first, Type const *last, Name ## _vector *rhs, \
         Type const *rhs_first, Name ## _compare_fn cmp_fn); \
 static inline int Name ## _vector_compare(Name ## _vector *self, Name ## _vector *rhs, \
@@ -448,11 +448,11 @@ static inline int Name ## _vector_compare(Name ## _vector *self, Name ## _vector
  */
 
 #define DEFINE_VECTOR_EX(Name, Type, Ctor, Dtor, Cptor, Malloc, Free) \
-static void Name ## _structor_noop(Type *elem UNUSED) UNUSED; \
-static void Name ## _structor_noop(Type *elem UNUSED) { \
-    (void)elem; /* for compilers without UNUSED (MSVC) */ \
+static void Name ## _structor_noop(Type *elem JSTRM_UNUSED) JSTRM_UNUSED; \
+static void Name ## _structor_noop(Type *elem JSTRM_UNUSED) { \
+    (void)elem; /* for compilers without JSTRM_UNUSED (MSVC) */ \
 } \
-static void Name ## _copytor_bitwise(Type *dest, Type const *src) UNUSED; \
+static void Name ## _copytor_bitwise(Type *dest, Type const *src) JSTRM_UNUSED; \
 static void Name ## _copytor_bitwise(Type *dest, Type const *src) { \
     memmove(dest, src, sizeof(Type)); \
 } \
@@ -661,7 +661,7 @@ void Name ## _vector_swap(Name ## _vector *self, Name ## _vector *other) { \
     *self = *other; \
     *other = tmp; \
 } \
-int Name ## _vector_compare_iter(Name ## _vector *self UNUSED, \
+int Name ## _vector_compare_iter(Name ## _vector *self JSTRM_UNUSED, \
         Type const *first, Type const *last, Name ## _vector *rhs, \
         Type const *rhs_first, Name ## _compare_fn cmp_fn) { \
     (void)self; /* used only by assert */ \

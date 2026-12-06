@@ -11,75 +11,75 @@
 
 #include "prog_util.h"
 
-static bool my_null(void *cargo UNUSED)
+static bool my_null(void *cargo JSTRM_UNUSED)
 {
     printf("cb: null\n");
     return true;
 }
 
-static bool my_boolean(void *cargo UNUSED, bool val)
+static bool my_boolean(void *cargo JSTRM_UNUSED, bool val)
 {
     printf("cb: %s\n", val ? "true" : "false");
     return true;
 }
 
-static bool my_number_int(void *cargo UNUSED, int64_t val)
+static bool my_number_int(void *cargo JSTRM_UNUSED, int64_t val)
 {
     printf("cb: (int)%" PRId64 "\n", val);
     return true;
 }
 
-static bool my_number_unsigned(void *cargo UNUSED, uint64_t val)
+static bool my_number_unsigned(void *cargo JSTRM_UNUSED, uint64_t val)
 {
     printf("cb: (unsigned)%" PRIu64 "\n", val);
     return true;
 }
 
-static bool my_number_double(void *cargo UNUSED, double val,
+static bool my_number_double(void *cargo JSTRM_UNUSED, double val,
                              int precision)
 {
     printf("cb: (double)%.*g\n", precision > 0 ? precision : 1, val);
     return true;
 }
 
-static bool my_start_object(void *cargo UNUSED)
+static bool my_start_object(void *cargo JSTRM_UNUSED)
 {
     printf("cb: {\n");
     return true;
 }
 
-static bool my_end_object(void *cargo UNUSED)
+static bool my_end_object(void *cargo JSTRM_UNUSED)
 {
     printf("cb: }\n");
     return true;
 }
 
-static bool my_start_array(void *cargo UNUSED)
+static bool my_start_array(void *cargo JSTRM_UNUSED)
 {
     printf("cb: [\n");
     return true;
 }
 
-static bool my_end_array(void *cargo UNUSED)
+static bool my_end_array(void *cargo JSTRM_UNUSED)
 {
     printf("cb: ]\n");
     return true;
 }
 
 /* strings are borrowed: valid only until the callback returns */
-static bool my_key(void *cargo UNUSED, const char *name, size_t sz)
+static bool my_key(void *cargo JSTRM_UNUSED, const char *name, size_t sz)
 {
     printf("cb: key=\"%.*s\"\n", (int)sz, name);
     return true;
 }
 
-static bool my_string(void *cargo UNUSED, const char *str, size_t sz)
+static bool my_string(void *cargo JSTRM_UNUSED, const char *str, size_t sz)
 {
     printf("cb: string=\"%.*s\"\n", (int)sz, str);
     return true;
 }
 
-static bool my_parse_error(void *cargo UNUSED,
+static bool my_parse_error(void *cargo JSTRM_UNUSED,
                            size_t ofs,
                            size_t line_nbr,
                            size_t col_nbr,
@@ -132,7 +132,7 @@ static bool do_one(const char *fname)
     /* always call jstrm_finish: it releases the parser's resources */
     ok = jstrm_finish(&jstrm) && ok;
     if (!ok || jstrm_warnings(&jstrm)) {
-        fprintf(stderr, "%s: %s, %d errors, %d warnings\n", fname, ok ? "OK" : "FAIL",
+        fprintf(stderr, "%s: %s, %d errors, %zu warnings\n", fname, ok ? "OK" : "FAIL",
                 jstrm_errors(&jstrm), jstrm_warnings(&jstrm));
     }
     return ok;

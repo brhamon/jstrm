@@ -7,6 +7,7 @@
 
 
 #include "jstrm.h"
+#include "jstrm_impl.h"
 
 #include <assert.h>
 #include <float.h> /* for DBL_DECIMAL_DIG */
@@ -209,8 +210,9 @@ _Static_assert(jss_inf7 <= UINT8_MAX, "states must fit the uint8_t nesting stack
 _Static_assert(NELTS(jstrm_state_names) == jss_inf7 + 1,
                "jstrm_state_names must name every state");
 
-const char *jstrm_state_name(const struct jstrm *self)
+const char *jstrm_state_name(const struct jstrm *pub)
 {
+    const struct jstrm_impl *self = jstrm_cimpl(pub);
     static const char invalid_state_name[] = "(invalid)";
     const char *result = invalid_state_name;
     if (self->state >= 0 && (size_t)self->state < NELTS(jstrm_state_names)) {
@@ -224,10 +226,11 @@ const char *jstrm_state_name(const struct jstrm *self)
  * The _vtab points to the SAX callbacks.
  * The _cargo is passed to each SAX callback.
  */
-void jstrm_init(struct jstrm *self, const struct jstrm_sax *vtab, void *cargo,
+void jstrm_init(struct jstrm *pub, const struct jstrm_sax *vtab, void *cargo,
                 unsigned flags)
 {
-    memset(self, 0, sizeof(struct jstrm));
+    struct jstrm_impl *self = jstrm_impl(pub);
+    memset(pub, 0, sizeof(*pub));
     self->vtab = vtab;
     self->buffer = NULL;
     self->cargo = cargo;
@@ -236,6 +239,8 @@ void jstrm_init(struct jstrm *self, const struct jstrm_sax *vtab, void *cargo,
     self->c_locale = NULL;
 
     flags &= JSTRM_FLAGS_MASK; /* the rest belong to layered libraries */
+    self->bad_flags = flags & ~JSTRM_KNOWN_FLAGS; /* reported by update or finish */
+    flags &= JSTRM_KNOWN_FLAGS;
     if (flags & JSTRM_RECOVER_LINES) {
         flags |= JSTRM_JSONL;
     }
@@ -264,18 +269,45 @@ void jstrm_init(struct jstrm *self, const struct jstrm_sax *vtab, void *cargo,
     self->deferred.typ = jstrm_unknown;
 }
 
-void jstrm_set_max_string(struct jstrm *self, size_t max_bytes) { self->max_string = max_bytes; }
-
-void jstrm_set_max_depth(struct jstrm *self, unsigned max_depth) { self->max_depth = max_depth; }
-
-int jstrm_errors(const struct jstrm *self) { return self->errors; }
-
-int jstrm_warnings(const struct jstrm *self) { return self->warnings; }
-
-size_t jstrm_documents(const struct jstrm *self) { return self->documents; }
-
-void jstrm_position(const struct jstrm *self, size_t *ofs, size_t *line, size_t *col)
+void jstrm_set_max_string(struct jstrm *pub, size_t max_bytes)
 {
+    struct jstrm_impl *self = jstrm_impl(pub);
+    self->max_string = max_bytes;
+}
+
+void jstrm_set_max_depth(struct jstrm *pub, unsigned max_depth)
+{
+    struct jstrm_impl *self = jstrm_impl(pub);
+    self->max_depth = max_depth;
+}
+
+int jstrm_errors(const struct jstrm *pub)
+{
+    const struct jstrm_impl *self = jstrm_cimpl(pub);
+    return self->errors;
+}
+
+size_t jstrm_warnings(const struct jstrm *pub)
+{
+    const struct jstrm_impl *self = jstrm_cimpl(pub);
+    return self->warnings;
+}
+
+size_t jstrm_documents(const struct jstrm *pub)
+{
+    const struct jstrm_impl *self = jstrm_cimpl(pub);
+    return self->documents;
+}
+
+unsigned jstrm_flags(const struct jstrm *pub)
+{
+    const struct jstrm_impl *self = jstrm_cimpl(pub);
+    return self->flags;
+}
+
+void jstrm_position(const struct jstrm *pub, size_t *ofs, size_t *line, size_t *col)
+{
+    const struct jstrm_impl *self = jstrm_cimpl(pub);
     if (ofs != NULL) *ofs = self->buffer_abs_ofs + self->char_ofs;
     if (line != NULL) *line = self->line_nbr;
     if (col != NULL) *col = self->col_nbr;
@@ -304,6 +336,7 @@ const char *jstrm_strerror(int err)
         case jstrm_err_object_mismatch: return "mismatched }";
         case jstrm_err_str_too_long: return "string is too long";
         case jstrm_err_internal: return "internal error";
+        case jstrm_err_flags: return "unknown flags";
         default: return "unknown error";
     }
 }
@@ -451,13 +484,12 @@ static bool jstrm_append_utf8(char_vector *v, int32_t cp)
     return jstrm_append_bytes(v, b, n);
 }
 
-bool jstrm_utf8_to_json_string(char **out, size_t *out_sz, const char *input,
-                             size_t input_sz)
+char *jstrm_utf8_to_json_string(const char *input, size_t input_sz, size_t *out_sz)
 {
     char_vector v;
     char_vector_init(&v);
     const uint8_t *p = (const uint8_t *)input;
-    const uint8_t *p_end = p + input_sz;
+    const uint8_t *p_end = input_sz ? p + input_sz : p; /* (never NULL + 0) */
     char esc[16];
     const char *piece;
     int width;
@@ -494,19 +526,18 @@ bool jstrm_utf8_to_json_string(char **out, size_t *out_sz, const char *input,
         }
         ok = jstrm_append_bytes(&v, piece, strlen(piece));
     }
-    *out_sz = char_vector_size(&v);
+    size_t sz = char_vector_size(&v);
     ok = ok && jstrm_append_bytes(&v, "", 1); /* NUL terminator */
     if (!ok) {
         char_vector_fini(&v);
-        *out = NULL;
-        *out_sz = 0;
-        return false;
+        if (out_sz != NULL) *out_sz = 0;
+        return NULL;
     }
-    *out = char_vector_begin(&v); /* the caller takes ownership of the data */
-    return true;
+    if (out_sz != NULL) *out_sz = sz;
+    return char_vector_begin(&v); /* the caller takes ownership of the data */
 }
 
-static void jstrm_abandon_document(struct jstrm *self, size_t pos);
+static void jstrm_abandon_document(struct jstrm_impl *self, size_t pos);
 
 /*
  * Report an error at buffer offset pos. Returns true if parsing continues
@@ -514,7 +545,7 @@ static void jstrm_abandon_document(struct jstrm *self, size_t pos);
  * current character: either the error is fatal (self->errors is set), or, with
  * JSTRM_RECOVER_LINES, the document was abandoned and the state reset.
  */
-static bool jstrm_error_helper(struct jstrm *self, size_t pos, const char *msg, int err)
+static bool jstrm_error_helper(struct jstrm_impl *self, size_t pos, const char *msg, int err)
 {
     bool ok = true;
     if (self->vtab->parse_error_cb != NULL) {
@@ -532,7 +563,7 @@ static bool jstrm_error_helper(struct jstrm *self, size_t pos, const char *msg, 
         return true;
     }
     if (ok && (self->flags & JSTRM_RECOVER_LINES) && err != jstrm_err_nomem &&
-        err != jstrm_err_cancel && err != jstrm_err_internal) {
+        err != jstrm_err_cancel && err != jstrm_err_internal && err != jstrm_err_flags) {
         ++self->warnings;
         jstrm_abandon_document(self, pos);
         return false;
@@ -545,7 +576,7 @@ static bool jstrm_error_helper(struct jstrm *self, size_t pos, const char *msg, 
  * NUL-terminate the string in strbuf for the benefit of callbacks, and set *sz
  * to its length (not counting the NUL). Returns false on a fatal error.
  */
-static bool jstrm_terminate_strbuf(struct jstrm *self, size_t *sz)
+static bool jstrm_terminate_strbuf(struct jstrm_impl *self, size_t *sz)
 {
     *sz = char_vector_size(&self->strbuf);
     if (!jstrm_append_bytes(&self->strbuf, "", 1)) {
@@ -559,7 +590,7 @@ static bool jstrm_terminate_strbuf(struct jstrm *self, size_t *sz)
  * ofs is the position of the input character responsible, for error reports.
  * Returns false on a fatal error.
  */
-static bool jstrm_strbuf_append(struct jstrm *self, int32_t cp, size_t ofs)
+static bool jstrm_strbuf_append(struct jstrm_impl *self, int32_t cp, size_t ofs)
 {
     size_t sz = char_vector_size(&self->strbuf);
     size_t n = jstrm_utf8_len(cp);
@@ -578,7 +609,7 @@ static bool jstrm_strbuf_append(struct jstrm *self, int32_t cp, size_t ofs)
  * complete, and we know what to do with them. This method makes the appropriate
  * SAX callback, passing the deferred value.
  */
-static bool jstrm_do_deferred(struct jstrm *self)
+static bool jstrm_do_deferred(struct jstrm_impl *self)
 {
     bool ok = true, cb_ok = true;
     if (self->deferred.typ == jstrm_unknown) {
@@ -677,7 +708,7 @@ static bool jstrm_do_deferred(struct jstrm *self)
  * machine. This method makes the `key_cb` SAX callback, passing the deferred
  * string.
  */
-static bool jstrm_do_deferred_key(struct jstrm *self)
+static bool jstrm_do_deferred_key(struct jstrm_impl *self)
 {
     bool ok = true;
     if (self->deferred.typ != jstrm_string) {
@@ -774,7 +805,7 @@ static bool jstrm_fast_double(const char *s, size_t sz, double *out)
 #endif
 }
 
-static bool jstrm_convert_double(struct jstrm *self, const char *str, size_t sz, size_t ofs)
+static bool jstrm_convert_double(struct jstrm_impl *self, const char *str, size_t sz, size_t ofs)
 {
     if (jstrm_fast_double(str, sz, &self->deferred.u.double_value)) return true;
     /* the INSANE_NUM_DIGITS checks keep vetted numbers well within this */
@@ -831,7 +862,7 @@ static bool jstrm_convert_double(struct jstrm *self, const char *str, size_t sz,
  * enforces the JSON Lines rule that a value may not span lines. Returns false
  * if the caller must stop processing the character (see jstrm_error_helper).
  */
-static bool jstrm_line_feed(struct jstrm *self, size_t ofs, unsigned depth)
+static bool jstrm_line_feed(struct jstrm_impl *self, size_t ofs, unsigned depth)
 {
     if ((self->flags & JSTRM_JSONL) && depth > 0) {
         if (!jstrm_error_helper(self, ofs, "a JSON Lines value may not span lines",
@@ -858,7 +889,7 @@ static bool jstrm_is_json5_space(int32_t cp)
 }
 
 /* grow the nesting stack (slow path of jstrm_reserve_stack) */
-static bool jstrm_grow_stack(struct jstrm *self, size_t ofs)
+static bool jstrm_grow_stack(struct jstrm_impl *self, size_t ofs)
 {
     uint8_t *p = NULL;
     if (self->stack_cap <= UINT_MAX / 2) {
@@ -883,7 +914,7 @@ static bool jstrm_grow_stack(struct jstrm *self, size_t ofs)
  * Make room to push one state. Returns false after reporting a fatal error
  * (out of memory) at buffer offset ofs.
  */
-static inline bool jstrm_reserve_stack(struct jstrm *self, size_t ofs)
+static inline bool jstrm_reserve_stack(struct jstrm_impl *self, size_t ofs)
 {
     return self->level + 1 < self->stack_cap || jstrm_grow_stack(self, ofs);
 }
@@ -892,7 +923,7 @@ static inline bool jstrm_reserve_stack(struct jstrm *self, size_t ofs)
  * The part of jstrm_is_ws for extensions, kept out of line so the common case
  * stays small enough to inline.
  */
-static bool jstrm_is_ws_ext(struct jstrm *self, int32_t code_point, size_t ofs)
+static bool jstrm_is_ws_ext(struct jstrm_impl *self, int32_t code_point, size_t ofs)
 {
     if (code_point == jstrm_newline) {
         jstrm_line_feed(self, ofs, self->level);
@@ -913,7 +944,7 @@ static bool jstrm_is_ws_ext(struct jstrm *self, int32_t code_point, size_t ofs)
  * comment, in which case the comment states take over. Also maintains the
  * column/line numbers.
  */
-static inline bool jstrm_is_ws(struct jstrm *self, int32_t code_point, size_t ofs)
+static inline bool jstrm_is_ws(struct jstrm_impl *self, int32_t code_point, size_t ofs)
 {
     if (code_point == ' ' || code_point == '\t' || code_point == '\r') {
         return true;
@@ -950,7 +981,7 @@ static int jstrm_hex_value(int32_t cp)
  * The top-level value ended: deliver its deferred scalar (if any) and tell
  * the client. Returns false on a fatal error.
  */
-static bool jstrm_complete_document(struct jstrm *self)
+static bool jstrm_complete_document(struct jstrm_impl *self)
 {
     if (!jstrm_do_deferred(self)) {
         return false;
@@ -972,7 +1003,7 @@ static bool jstrm_complete_document(struct jstrm *self)
  * top-level value, the document is complete. Returns false on a fatal error.
  * (Comments, which are not values, pop the stack directly.)
  */
-static inline bool jstrm_pop(struct jstrm *self)
+static inline bool jstrm_pop(struct jstrm_impl *self)
 {
     assert(self->level != 0);
     self->state = self->stack[--self->level];
@@ -983,7 +1014,7 @@ static inline bool jstrm_pop(struct jstrm *self)
  * JSTRM_RECOVER_LINES: give up on the current document after an error at
  * buffer offset pos, and skip to the next line.
  */
-static void jstrm_abandon_document(struct jstrm *self, size_t pos)
+static void jstrm_abandon_document(struct jstrm_impl *self, size_t pos)
 {
     self->level = 0;
     self->depth = 0;
@@ -1048,7 +1079,7 @@ static double jstrm_hex_to_double(const char *s, size_t sz)
 }
 
 /* begin a number whose first character is at p */
-static void jstrm_begin_number(struct jstrm *self, const uint8_t *p, int sign)
+static void jstrm_begin_number(struct jstrm_impl *self, const uint8_t *p, int sign)
 {
     assert(self->p_begin == NULL);
     self->p_begin = (char *)p;
@@ -1062,7 +1093,7 @@ static void jstrm_begin_number(struct jstrm *self, const uint8_t *p, int sign)
  * The number in progress ends just before end (ofs is its buffer offset, for
  * error reports). Returns false if the caller must stop processing.
  */
-static bool jstrm_end_number(struct jstrm *self, const char *end, size_t ofs)
+static bool jstrm_end_number(struct jstrm_impl *self, const char *end, size_t ofs)
 {
     assert(self->p_begin != NULL);
     if (self->deferred.typ == jstrm_num_double) {
@@ -1083,14 +1114,14 @@ static bool jstrm_end_number(struct jstrm *self, const char *end, size_t ofs)
 }
 
 /* begin matching NaN or Infinity, whose first character is cp (N or I) */
-static void jstrm_begin_literal(struct jstrm *self, int32_t cp, int sign)
+static void jstrm_begin_literal(struct jstrm_impl *self, int32_t cp, int sign)
 {
     self->deferred_int_sign = sign;
     self->state = cp == 'I' ? jss_inf1 : jss_nan1;
 }
 
 /* NaN or Infinity is complete: deliver it with the sign that preceded it */
-static bool jstrm_end_literal(struct jstrm *self, double magnitude)
+static bool jstrm_end_literal(struct jstrm_impl *self, double magnitude)
 {
     self->deferred.typ = jstrm_num_double;
     self->deferred.u.double_value = self->deferred_int_sign < 0 ? -magnitude : magnitude;
@@ -1099,7 +1130,7 @@ static bool jstrm_end_literal(struct jstrm *self, double magnitude)
 }
 
 /* begin a string (or key) delimited by quote */
-static void jstrm_begin_string(struct jstrm *self, int32_t quote)
+static void jstrm_begin_string(struct jstrm_impl *self, int32_t quote)
 {
     self->state = jss_str_quote;
     self->quote = quote;
@@ -1112,7 +1143,7 @@ static void jstrm_begin_string(struct jstrm *self, int32_t quote)
  * surrogate. Report it, and put REPLACEMENT_CODE_POINT in the string in its place.
  * Returns false if the error callback cancelled parsing.
  */
-static bool jstrm_unpaired_high_surrogate(struct jstrm *self, size_t ofs)
+static bool jstrm_unpaired_high_surrogate(struct jstrm_impl *self, size_t ofs)
 {
     self->high_surrogate = 0;
     if (!jstrm_error_helper(self, ofs,
@@ -1124,14 +1155,24 @@ static bool jstrm_unpaired_high_surrogate(struct jstrm *self, size_t ofs)
     return jstrm_strbuf_append(self, REPLACEMENT_CODE_POINT, ofs);
 }
 
-static void jstrm_process(struct jstrm *self, bool eof);
+static void jstrm_process(struct jstrm_impl *self, bool eof);
+
+/* a reserved flag bit was given to jstrm_init: fatal, before any input */
+static void jstrm_flags_error(struct jstrm_impl *self)
+{
+    (void)jstrm_error_helper(self, 0, "unknown flags", jstrm_err_flags); /* counts the error */
+}
 
 /*
  * Pass input into the parser. Immediately process as much of the input as
  * possible, making SAX callbacks at the appropriate times.
  */
-bool jstrm_update(struct jstrm *self, const char *input, size_t input_sz)
+bool jstrm_update(struct jstrm *pub, const char *input, size_t input_sz)
 {
+    struct jstrm_impl *self = jstrm_impl(pub);
+    if (self->errors == 0 && self->bad_flags != 0) {
+        jstrm_flags_error(self);
+    }
     if (self->errors) {
         return false;  // goodbye
     }
@@ -1181,7 +1222,7 @@ bool jstrm_update(struct jstrm *self, const char *input, size_t input_sz)
  * would make the number too long (the INSANE_NUM_DIGITS checks), or to the
  * end of the buffer.
  */
-static inline const uint8_t *jstrm_digit_limit(const struct jstrm *self, const uint8_t *p_end)
+static inline const uint8_t *jstrm_digit_limit(const struct jstrm_impl *self, const uint8_t *p_end)
 {
     const uint8_t *limit = (const uint8_t *)self->p_begin + INSANE_NUM_DIGITS + 1;
     return limit < p_end ? limit : p_end;
@@ -1200,7 +1241,7 @@ static inline const uint8_t *jstrm_digit_limit(const struct jstrm *self, const u
         self->col_nbr += extra_;                                               \
     } while (0)
 
-static void jstrm_process(struct jstrm *self, bool eof)
+static void jstrm_process(struct jstrm_impl *self, bool eof)
 {
     if (self->buffer == NULL) {
         return;
@@ -2112,7 +2153,7 @@ static void jstrm_process(struct jstrm *self, bool eof)
  * The input is finished: end a number or line comment that was waiting for the
  * next character, and report a document left incomplete.
  */
-static void jstrm_end_of_input(struct jstrm *self)
+static void jstrm_end_of_input(struct jstrm_impl *self)
 {
     size_t pos = self->buffer_sz; /* buffer offset just past the input */
     self->char_ofs = pos;
@@ -2155,8 +2196,12 @@ static void jstrm_end_of_input(struct jstrm *self)
  * When input data is finished, this method makes any final deferred callbacks,
  * and releases any resources held by the parser.
  */
-bool jstrm_finish(struct jstrm *self)
+bool jstrm_finish(struct jstrm *pub)
 {
+    struct jstrm_impl *self = jstrm_impl(pub);
+    if (self->errors == 0 && self->bad_flags != 0) {
+        jstrm_flags_error(self);
+    }
     /*
      * Decode anything still buffered. This only happens when the input ended
      * in the middle of a multi-byte UTF-8 sequence, which is reported now.

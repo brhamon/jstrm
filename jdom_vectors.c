@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Brian Hamon
  */
-#include "jdom.h"
+#include "jdom_impl.h"
 #include "jdom_alloc.h"
 
 DEFINE_VECTOR(jdom_member, struct jdom_member, JDOM_MALLOC, JDOM_FREE)

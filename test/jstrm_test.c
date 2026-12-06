@@ -155,7 +155,7 @@ static const struct jstrm_sax log_sax = {
 struct result {
     struct log log;
     bool ok;
-    int warnings;
+    size_t warnings;
     bool update_lied; /* jstrm_update returned true although a fatal error occurred */
 };
 
@@ -181,7 +181,7 @@ static struct result parse(const char *input, size_t sz, size_t chunk)
     for (size_t ofs = 0; ok && ofs < sz; ofs += chunk) {
         size_t n = sz - ofs < chunk ? sz - ofs : chunk;
         ok = jstrm_update(&p, input + ofs, n);
-        if (ok && p.errors) r.update_lied = true;
+        if (ok && jstrm_errors(&p)) r.update_lied = true;
     }
     if (ok) {
         ok = jstrm_finish(&p);
@@ -189,7 +189,7 @@ static struct result parse(const char *input, size_t sz, size_t chunk)
         jstrm_finish(&p); /* release resources */
     }
     r.ok = ok;
-    r.warnings = p.warnings;
+    r.warnings = jstrm_warnings(&p);
     log_append(&r.log, ok ? "OK" : "FAIL");
     return r;
 }
@@ -577,10 +577,10 @@ static char *read_file(const char *path, size_t *sz)
 
 static void check_json_string(const char *input, size_t sz, const char *expect)
 {
-    char *out = NULL;
     size_t out_sz = 0;
+    char *out = jstrm_utf8_to_json_string(input, sz, &out_sz);
     ++nbr_checks;
-    if (!jstrm_utf8_to_json_string(&out, &out_sz, input, sz)) {
+    if (out == NULL) {
         fail("jstrm_utf8_to_json_string", "returned false for \"%s\"", expect);
     } else if (out_sz != strlen(expect) || strcmp(out, expect) != 0) {
         fail("jstrm_utf8_to_json_string", "expected \"%s\" got \"%s\"", expect, out);
@@ -599,6 +599,56 @@ static void json_string_tests(void)
     check_json_string("\xc3\xa9", 2, "\\u00e9");
     check_json_string("\xf0\x9f\x98\x80", 4, "\\ud83d\\ude00");
     check_json_string("\xff", 1, "\\ufffd");
+    /* NULL input with length 0, and no length wanted */
+    char *out = jstrm_utf8_to_json_string(NULL, 0, NULL);
+    ++nbr_checks;
+    if (out == NULL || out[0] != 0) fail("jstrm_utf8_to_json_string", "NULL input");
+    jstrm_free(out);
+}
+
+/* ------------------------------------------------- flags and opaque storage */
+
+static void check_flags(unsigned given, unsigned expect)
+{
+    static const struct jstrm_sax none = {0};
+    struct jstrm p;
+    jstrm_init(&p, &none, NULL, given);
+    ++nbr_checks;
+    if (jstrm_flags(&p) != expect) {
+        fail("jstrm_flags", "given %#x: got %#x, expected %#x", given, jstrm_flags(&p), expect);
+    }
+    jstrm_finish(&p);
+}
+
+static void flags_tests(void)
+{
+    check_flags(0, 0);
+    check_flags(JSTRM_JSON5, JSTRM_JSON5);
+    check_flags(JSTRM_JSONL, JSTRM_JSONL | JSTRM_MULTI_VALUE);
+    check_flags(JSTRM_RECOVER_LINES, JSTRM_RECOVER_LINES | JSTRM_JSONL | JSTRM_MULTI_VALUE);
+    /* bits above JSTRM_FLAGS_MASK belong to jdom and are dropped */
+    check_flags(0xffff0000u | JSTRM_STRICT_UNICODE, JSTRM_STRICT_UNICODE);
+    /* reserved jstrm bits (8-15): a fatal jstrm_err_flags from the first
+     * update or finish, even with JSTRM_RECOVER_LINES */
+    static const unsigned reserved[] = {1u << 8, 1u << 15, JSTRM_RECOVER_LINES | (1u << 9)};
+    for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); ++i) {
+        for (int with_update = 0; with_update <= 1; ++with_update) {
+            static const struct jstrm_sax none = {0};
+            struct jstrm p;
+            jstrm_init(&p, &none, NULL, reserved[i]);
+            bool updated = with_update ? jstrm_update(&p, "1", 1) : false;
+            bool finished = jstrm_finish(&p);
+            ++nbr_checks;
+            if (updated || finished || jstrm_errors(&p) != 1 || jstrm_documents(&p) != 0) {
+                fail("reserved flags", "%#x (update %d): parsed anyway", reserved[i], with_update);
+            }
+        }
+    }
+    ++nbr_checks;
+    if (strcmp(jstrm_strerror(jstrm_err_flags), "unknown flags") != 0) fail("strerror", "flags");
+    /* the fixed storage is part of the ABI: its size changes only with the major version */
+    ++nbr_checks;
+    if (sizeof(struct jstrm) != JSTRM_STORAGE_SIZE) fail("storage", "sizeof(struct jstrm) changed");
 }
 
 /* ------------------------------------------------------ string length limit */
@@ -833,11 +883,11 @@ static void alloc_failure_tests(void)
 
     /* jstrm_utf8_to_json_string */
     for (long k = 1; k <= 3; ++k) {
-        char *out = (char *)1;
         size_t out_sz = 99;
         alloc_count = 0;
         alloc_fail_at = k;
-        bool ok = jstrm_utf8_to_json_string(&out, &out_sz, "abc\"def\xc3\xa9", 9);
+        char *out = jstrm_utf8_to_json_string("abc\"def\xc3\xa9", 9, &out_sz);
+        bool ok = out != NULL;
         ++nbr_checks;
         if (alloc_count >= k && (ok || out != NULL || out_sz != 0)) {
             fail("jstrm_utf8_to_json_string", "allocation %ld failed but ok=%d", k, ok);
@@ -912,6 +962,7 @@ int main(int argc, char *argv[])
              JSTRM_VERSION_STRING);
     }
     json_string_tests();
+    flags_tests();
     max_string_tests();
     depth_tests();
     double_value_tests();
@@ -945,7 +996,7 @@ int main(int argc, char *argv[])
         base = base ? base + 1 : argv[i];
         ++nbr_checks;
         if (base[0] == 'y' && base[1] == '_' && (!r.ok || r.warnings)) {
-            fail(argv[i], "expected clean parse; ok=%d warnings=%d", r.ok, r.warnings);
+            fail(argv[i], "expected clean parse; ok=%d warnings=%zu", r.ok, r.warnings);
         } else if (base[0] == 'n' && base[1] == '_' && r.ok) {
             fail(argv[i], "expected parse failure");
         }

@@ -26,21 +26,26 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "jdom_vectors.h" /* jdom_doc_ptr_vector, for jdom_parse_all */
 #include "jstrm.h"
 #include "jstrm_export.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* ------------------------------------------------------------------ values */
 
 enum jdom_type {
     JDOM_MISSING = 0, /* only for a NULL value pointer */
-    JDOM_NULL,
-    JDOM_BOOL,
-    JDOM_INT,    /* fits int64_t */
-    JDOM_UINT,   /* above INT64_MAX, fits uint64_t */
-    JDOM_DOUBLE, /* anything with a fraction or exponent, larger integers, NaN, Infinity */
-    JDOM_STRING,
-    JDOM_ARRAY,
-    JDOM_OBJECT,
+    JDOM_NULL = 1,
+    JDOM_BOOL = 2,
+    JDOM_INT = 3,    /* fits int64_t */
+    JDOM_UINT = 4,   /* above INT64_MAX, fits uint64_t */
+    JDOM_DOUBLE = 5, /* anything with a fraction or exponent, larger integers, NaN, Infinity */
+    JDOM_STRING = 6,
+    JDOM_ARRAY = 7,
+    JDOM_OBJECT = 8,
 };
 
 struct jdom_member;
@@ -115,7 +120,7 @@ struct jdom_doc; /* opaque */
 
 JDOM_API const struct jdom_value *jdom_root(const struct jdom_doc *doc);
 JDOM_API size_t jdom_doc_index(const struct jdom_doc *doc);     /* 0, 1, 2, ... in the input */
-JDOM_API int jdom_doc_warnings(const struct jdom_doc *doc);     /* e.g. invalid UTF-8 replaced */
+JDOM_API size_t jdom_doc_warnings(const struct jdom_doc *doc);  /* e.g. invalid UTF-8 replaced */
 JDOM_API size_t jdom_doc_memory(const struct jdom_doc *doc);    /* bytes of memory held */
 JDOM_API size_t jdom_doc_truncated(const struct jdom_doc *doc); /* containers a clone replaced */
 /* Free an owned document (from jdom_parse, jdom_parse_all, jdom_clone, or
@@ -165,13 +170,21 @@ JDOM_API size_t jdom_truncated_size(const struct jdom_value *v);
 #define JDOM_DUP_FIRST_WINS (3u << JDOM_DUP_SHIFT)
 #define JDOM_DUP_ERROR (4u << JDOM_DUP_SHIFT)
 
+/*
+ * Bits 19-31 are reserved for future jdom options. Setting one makes the
+ * parser fail with jdom_err_flags (jstrm's reserved bits fail with
+ * jstrm_err_flags), so a program that uses a newer option fails cleanly
+ * with an older library.
+ */
+
 /* ------------------------------------------------------------------ errors */
 
-/* error codes: jstrm_err_* (jstrm.h), plus these */
+/* error codes: jstrm_err_* (jstrm.h), plus these; the values are fixed */
 enum {
     jdom_err_duplicate_key = 100, /* with JDOM_DUP_ERROR */
     jdom_err_too_large = 101,     /* a string or container over 2^32 - 1 bytes or entries */
-    jdom_err_flags = 102,         /* flags not allowed here (e.g. multi-value for jdom_parse) */
+    jdom_err_flags = 102,         /* flags not allowed here (e.g. multi-value for jdom_parse),
+                                     or reserved jdom bits set */
 };
 
 struct jdom_error {
@@ -191,42 +204,22 @@ JDOM_API const char *jdom_strerror(int code); /* also covers jstrm's codes */
  */
 typedef bool (*jdom_document_cb)(void *cargo, const struct jdom_doc *doc);
 
-struct jdom_arena_block;
-struct jdom_arena {
-    struct jdom_arena_block *head; /* blocks in use, newest first */
-    struct jdom_arena_block *spare; /* blocks kept for reuse after a reset */
-    size_t bytes;                  /* total size of all blocks */
-};
+/*
+ * The parser state: fixed-size storage, so a parser can live on the stack or
+ * inside another struct, with private contents. Don't copy one that has been
+ * initialized.
+ */
+#define JDOM_PARSER_STORAGE_SIZE 1024
 
-struct jdom_doc {
-    struct jdom_value root;
-    unsigned flags;          /* JDOM_DUP_KEEP_FIRST: new objects look up the first occurrence */
-    size_t index;
-    int warnings;
-    size_t truncated;
-    int kind;                /* borrowed, owned (arena), or clone (one block) */
-    struct jdom_arena arena; /* all documents; a clone's holds only what was added by edits */
-    size_t clone_bytes;      /* clones: the size of the one exactly sized block */
-};
-
-#include "jdom_vectors.h"
-
-/* The parser state. It is public so it can live on the stack; treat it as opaque. */
 struct jdom_parser {
-    struct jstrm sax;
-    unsigned flags;
-    jdom_document_cb cb;
-    void *cargo;
-    struct jdom_doc doc;               /* the document being built (borrowed by the callback) */
-    jdom_member_vector pending;        /* finished children of open containers */
-    jdom_frame_vector frames;          /* open containers */
-    jdom_slot_vector index;            /* hash indexes of large objects being checked */
-    bool have_root;
-    bool poisoned;                     /* recover mode: this document is being dropped */
-    bool take;                         /* internal: the callback receives owned documents */
-    size_t documents;
-    size_t skipped;
-    struct jdom_error error;
+    union {
+        unsigned char bytes[JDOM_PARSER_STORAGE_SIZE];
+        /* (for alignment only) */
+        void *p;
+        void (*f)(void);
+        uint64_t u;
+        double d;
+    } jdom_private_;
 };
 
 JDOM_API void jdom_parser_init(struct jdom_parser *p, unsigned flags, jdom_document_cb cb, void *cargo);
@@ -353,6 +346,9 @@ JDOM_API bool jdom_object_remove_at(struct jdom_doc *doc, struct jdom_value *o, 
 #define JDOM_WRITE_CRLF (1u << 12)          /* line breaks are \r\n */
 #define JDOM_WRITE_FINAL_NEWLINE (1u << 13) /* end the output with a line break */
 
+/* Bits 14-31 are reserved, as is the NONFINITE value 3u << 7: with any of
+ * them, the writer fails every call, as jdom_write and jdom_write_string do. */
+
 /*
  * Doubles: by default a parsed double is written with its recorded precision
  * (2.50 as 2.5, 1e2 as 1e+02); a double without one (jdom_set_double,
@@ -390,24 +386,19 @@ JDOM_API void jdom_free(void *p);
  *     jdom_writer_end_object(&w);
  *     bool ok = jdom_writer_finish(&w);   (always call it: it frees memory)
  */
-#define JDOM_WRITER_INLINE_STACK 32
-#define JDOM_WRITER_BUFFER 4096
 
-/* public so it can live on the stack; treat it as opaque */
+/* fixed-size storage with private contents, like struct jdom_parser */
+#define JDOM_WRITER_STORAGE_SIZE 4608
+
 struct jdom_writer {
-    jdom_write_cb out;
-    void *cargo;
-    unsigned flags;
-    bool ok;        /* no call has failed */
-    bool done;      /* a complete top-level value has been written */
-    bool after_key; /* in an object, a key is waiting for its value */
-    char decimal_point[8];
-    unsigned depth;
-    unsigned stack_cap;
-    uint8_t *stack; /* per open container: bit 0 object, bit 1 has entries */
-    uint8_t stack_inline[JDOM_WRITER_INLINE_STACK];
-    size_t n;
-    char buf[JDOM_WRITER_BUFFER];
+    union {
+        unsigned char bytes[JDOM_WRITER_STORAGE_SIZE];
+        /* (for alignment only) */
+        void *p;
+        void (*f)(void);
+        uint64_t u;
+        double d;
+    } jdom_private_;
 };
 
 JDOM_API void jdom_writer_init(struct jdom_writer *w, unsigned flags, jdom_write_cb out, void *cargo);
@@ -427,5 +418,9 @@ JDOM_API bool jdom_writer_value(struct jdom_writer *w, const struct jdom_value *
 /* Flush and free. True if exactly one complete value was written and every
  * call succeeded. */
 JDOM_API bool jdom_writer_finish(struct jdom_writer *w);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

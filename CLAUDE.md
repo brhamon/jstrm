@@ -7,7 +7,7 @@ Guidance for Claude Code in this repository.
 - **jstrm:** a streaming (SAX-style) JSON parser in portable C11.
 - **jdom:** a DOM built on jstrm, with editing, a writer, and a streaming writer.
 - **License:** MIT, "Copyright (c) 2026 Brian Hamon". Every `.c` and `.h` file starts with an SPDX header.
-- **Version:** 0.2.0. The only place it is defined is the `JSTRM_VERSION_*` macros in `jstrm.h`; CMake and pkg-config read it from there.
+- **Version:** 0.3.0. The only place it is defined is the `JSTRM_VERSION_*` macros in `jstrm.h`; CMake and pkg-config read it from there.
 
 Key documents:
 
@@ -61,9 +61,10 @@ Run all of these before proposing a commit:
 3. **Fuzzing,** for risky changes: `make fuzz`, `make fuzz-jdom`, or `make fuzz-jdom-edit`, with `FUZZ_TIME` and `FUZZ_JOBS`. This needs clang with libFuzzer (`FUZZ_CC=clang-NN`). Save each crash found as a regression input in `test/fuzz/regress*/`.
 4. **JSONTestSuite:** `make jsonts JSONTS=...`. It must report 0 failures, with the `i_` results matching the results file (currently 31 accepted, 4 rejected).
 5. **clang UBSan build** of the tests: `-fsanitize=address,undefined -fno-sanitize-recover=all`.
+6. **ABI check:** `make abi-check` (needs libabigail 3.x: `abigail-tools`). It compares the shared libraries with the baseline in `abi/`; additions pass, anything else fails. An intended break before 1.0 means `make abi-update` in the same commit, plus updating the pinned constants in `test/api_test.c`.
 
 CI: `.github/workflows/ci.yml` runs on GitHub's standard hosted runners (free for this public repo; never use larger runners).
-- **Covered:** the Windows presets, the Linux presets with gcc and clang, and steps 1, 2 and 4 above with gcc and clang. JSONTestSuite is checked out at the commit named in the results file, and its `i_` results are diffed against that file.
+- **Covered:** the Windows presets, the Linux presets with gcc and clang, steps 1, 2 and 4 above with gcc and clang, and step 6 (in a `debian:forky` container, for libabigail 3.0). JSONTestSuite is checked out at the commit named in the results file, and its `i_` results are diffed against that file.
 - **Not covered:** fuzzing (step 3).
 - **Keep in sync:** when the expected results change, update the results file and the pinned commit together.
 
@@ -76,8 +77,8 @@ Benchmarking:
 ## Windows notes
 
 - **Use CMake.** The Makefile assumes gcc and a POSIX shell, and `make test-locale` uses `localedef`.
-- **The libraries and unit tests build and pass with MSVC** (VS 2026, x64 Debug and Release) and with clang-cl. mingw-w64 is not supported for now. Compiler-specific constructs go through `compatibility.h` (for example `UNUSED`).
-- **The programs** (`jdom_dump`, `main`, `example`) build everywhere. They use `prog_util.h` (private, not installed) for option parsing (`prog_getopt`: POSIX rules, so options must come before file names), unbuffered binary file reads, and binary stdin/stdout. On MSVC they're built with C4100 off, because MSVC can't honor `UNUSED` on parameters.
+- **The libraries and unit tests build and pass with MSVC** (VS 2026, x64 Debug and Release) and with clang-cl. mingw-w64 is not supported for now. Compiler-specific constructs go through `compatibility.h` (for example `JSTRM_UNUSED`).
+- **The programs** (`jdom_dump`, `main`, `example`) build everywhere. They use `prog_util.h` (private, not installed) for option parsing (`prog_getopt`: POSIX rules, so options must come before file names), unbuffered binary file reads, and binary stdin/stdout. On MSVC they're built with C4100 off, because MSVC can't honor `JSTRM_UNUSED` on parameters.
 - **The decimal-comma locale tests** run on Windows: from Windows 10 1803 on, the C runtime accepts `de_DE.UTF-8`, and the tests fall back to `de-DE` and `German_Germany.1252`. Each test prints the locale it used, or that it skipped.
 - **DLLs** export only what is marked `JSTRM_API`/`JDOM_API` (`jstrm_export.h`); every new public function needs the marker. Vectors that users call are declared with `DECLARE_VECTOR_API` (only `jdom_doc_ptr` now). Static builds define `JSTRM_STATIC` (CMake propagates it). `api_test` links the built libraries, so with `-DBUILD_SHARED_LIBS=ON` it catches a missing export.
 - **Line endings:** `.gitattributes` keeps LF everywhere and marks the fuzz regression inputs as binary. Don't remove it.
