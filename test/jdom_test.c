@@ -915,7 +915,7 @@ static void double_format_tests(void)
 
 static const char *wjson(const char *json, unsigned pflags, unsigned wflags)
 {
-    static char out[8192];
+    static char out[32768]; /* (as large as wr's, which it copies) */
     struct jdom_doc *d = jdom_parse(json, strlen(json), pflags, NULL);
     if (d == NULL) return "(parse failed)";
     snprintf(out, sizeof(out), "%s", wr(jdom_root(d), wflags));

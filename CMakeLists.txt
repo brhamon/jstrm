@@ -240,7 +240,17 @@ if(JSTRM_INSTALL)
             set(PC_${dir} "\${prefix}/${CMAKE_INSTALL_${dir}}")
         endif()
     endforeach()
-    set(PC_PREFIX "${CMAKE_INSTALL_PREFIX}")
+    # The prefix is found from the .pc file's own location (${pcfiledir}), so the
+    # files stay right whatever prefix is given at install time
+    # (cmake --install --prefix) or if the installed tree is moved. With an
+    # absolute LIBDIR that can't work, and the configured prefix is used.
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+        set(PC_PREFIX "${CMAKE_INSTALL_PREFIX}")
+    else()
+        # one ".." for each directory in LIBDIR/pkgconfig
+        string(REGEX REPLACE "[^/]+" ".." _pc_up "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+        set(PC_PREFIX "\${pcfiledir}/${_pc_up}")
+    endif()
     set(PC_VERSION "${PROJECT_VERSION}")
     set(PC_LIBM "")
     if(JSTRM_HAVE_LIBM)
