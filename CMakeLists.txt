@@ -3,10 +3,10 @@
 #
 # CMake build for jstrm and jdom (the Makefile remains, for development).
 #
-#   cmake -S . -B build [-DBUILD_SHARED_LIBS=ON] [-DCMAKE_BUILD_TYPE=Release]
-#   cmake --build build
-#   ctest --test-dir build
-#   cmake --install build [--prefix /usr/local]
+#   cmake -S . -B out/build/default [-DBUILD_SHARED_LIBS=ON] [-DCMAKE_BUILD_TYPE=Release]
+#   cmake --build out/build/default
+#   ctest --test-dir out/build/default
+#   cmake --install out/build/default [--prefix /usr/local]
 #
 # Installs libjstrm and libjdom, their headers (in include/jstrm), CMake
 # package files (find_package(jstrm): targets jstrm::jstrm and jstrm::jdom),

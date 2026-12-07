@@ -31,7 +31,7 @@ Key documents:
 
 - **1.0 struct ABI:** opaque fixed storage. `struct jstrm`, `struct jdom_parser`, and `struct jdom_writer` become fixed-size, aligned blobs that callers can still put on the stack; `struct jdom_doc` becomes fully opaque.
 - **Nesting limit:** a runtime limit set with `jstrm_set_max_depth`, default 1024 (`JSTRM_DEFAULT_MAX_DEPTH`). Measured to have no speed cost.
-- **Build:** CMake for releases and Windows; the Makefile stays for Linux development (sanitizers, fuzzing, JSONTestSuite).
+- **Build:** CMake for releases and Windows; the Makefile stays for Linux development (sanitizers, fuzzing, JSONTestSuite). Everything built goes under `out/`: the Makefile's builds in `out/make/<BUILD>`, CMake's in `out/build/`.
 - **Flags:** one `unsigned` for both libraries. jstrm owns bits 0-15 (`JSTRM_FLAGS_MASK`); jdom options start at bit 16. jdom writer options are their own word, in bits 0-13.
 - **jdom revision 5,** recorded under "Decisions (rev 5)" in `notes/dom-design.md`:
   - The streaming writer is part of 1.0.
@@ -54,11 +54,11 @@ Run all of these before proposing a commit:
 
 1. **Unit tests.**
    - Linux: `make test`, then `make test-locale` (decimal-comma locale).
-   - Anywhere: `cmake -S . -B build -DJSTRM_SANITIZE=ON -DJSTRM_WERROR=ON && cmake --build build && ctest --test-dir build`.
+   - Anywhere: `cmake -S . -B out/build/default -DJSTRM_SANITIZE=ON -DJSTRM_WERROR=ON && cmake --build out/build/default && ctest --test-dir out/build/default`.
    - With presets (`CMakePresets.json`, which turn on `JSTRM_WERROR`): `cmake --preset P && cmake --build --preset P && ctest --preset P`. On Windows, run these from a VS 2026 developer shell and cover `x64-debug`, `x64-release`, `x64-debug-dll`, `x64-release-dll`, `x64-asan` (MSVC AddressSanitizer), `x64-clang-debug` and `x64-clang-release`. On Linux the presets are `linux-debug` (ASan and UBSan), `linux-release` and `linux-release-shared`.
    - Current totals: jstrm_test about 302,000 checks; jdom_test about 200,000.
 2. **Fuzz regressions:** `make fuzz-replay fuzz-jdom-replay fuzz-jdom-edit-replay`. These also run the inputs in `test/fuzz/regress*`.
-3. **Fuzzing,** for risky changes: `make fuzz`, `make fuzz-jdom`, or `make fuzz-jdom-edit`, with `FUZZ_TIME` and `FUZZ_JOBS`. This needs clang with libFuzzer (`FUZZ_CC=clang-NN`). Save each crash found as a regression input in `test/fuzz/regress*/`.
+3. **Fuzzing,** for risky changes: `make fuzz`, `make fuzz-jdom`, or `make fuzz-jdom-edit`, with `FUZZ_TIME` and `FUZZ_JOBS`. This needs clang with libFuzzer (`FUZZ_CC=clang-NN`). The corpora and any crashes are kept in `out/fuzz/` (`make clean` leaves them). Save each crash found as a regression input in `test/fuzz/regress*/`.
 4. **JSONTestSuite:** `make jsonts JSONTS=...`. It must report 0 failures, with the `i_` results matching the results file (currently 31 accepted, 4 rejected).
 5. **clang UBSan build** of the tests: `-fsanitize=address,undefined -fno-sanitize-recover=all`.
 6. **ABI check:** `make abi-check` (needs libabigail 3.x: `abigail-tools`). It compares the shared libraries with the baseline in `abi/`; additions pass, anything else fails. An intended break before 1.0 means `make abi-update` in the same commit, plus updating the pinned constants in `test/api_test.c`.

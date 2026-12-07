@@ -1,32 +1,8 @@
-*.o
-jstrm_cli
-state.dot.pdf
-jstrm_test
-saxout
-int_vector_test
-libjstrm.a
-.locale/
-jstrm_cli_san
-fuzz_jstrm
-fuzz_replay
-.fuzz/
-fuzz-*.log
-jdom_dump
-jdom_test
-libjdom.a
-jdom_dump_san
-fuzz_jdom
-fuzz_jdom_replay
-.fuzz-jdom/
-.fuzz-jdom-edit/
-fuzz_jdom_edit
-fuzz_jdom_edit_replay
-jstrm.pc
-jdom.pc
-build/
-state.dot.png
-# CMake presets' build and install trees, and personal presets
+# Everything built goes under out/: the Makefile's builds (out/make), the
+# CMake presets' build and install trees (out/build, out/install), the ABI
+# check (out/abi), the fuzz corpora (out/fuzz), and the test locale
 out/
+# personal CMake presets
 CMakeUserPresets.json
 # Visual Studio's per-user state
 .vs/

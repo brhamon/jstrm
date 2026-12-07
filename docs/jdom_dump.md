@@ -2,10 +2,10 @@
 
 `jdom_dump` reads JSON, parses it with [jdom](jdom.md), and writes each
 document back out as JSON, one per line. You can use it to check, reformat, or
-normalize JSON, or to see what jdom makes of an input. `make` builds it, and
-so does CMake, on Windows as well.
+normalize JSON, or to see what jdom makes of an input. `make` builds it (as
+`out/make/debug/jdom_dump`), and so does CMake, on Windows as well.
 
-The examples use a POSIX shell. On Windows, put the JSON in a file and pass
+The examples use a POSIX shell, with `jdom_dump` on the `PATH`. On Windows, put the JSON in a file and pass
 its name, or redirect it with `<`. Command Prompt passes single quotes
 through as text, and Windows PowerShell 5.1 re-encodes piped text (see
 [Windows](../README.md#windows)). Input and output are bytes on every
@@ -43,7 +43,7 @@ Errors go to standard error, giving the error code, byte offset, line, column,
 and message:
 
 ```
-$ echo '[1,' | ./jdom_dump -q
+$ echo '[1,' | jdom_dump -q
 error 7 at offset 4 (line 2, column 1): unexpected end of input
 ```
 
@@ -64,7 +64,7 @@ Output is strict JSON, written the same way as
 - Duplicate keys are kept unless a `dup-` flag says otherwise.
 
 ```
-$ echo '{"name":"café","n":[1,2.50,1e2]}' | ./jdom_dump -a
+$ echo '{"name":"café","n":[1,2.50,1e2]}' | jdom_dump -a
 {"name":"café","n":[1,2.5,1e+02]}
 ```
 
@@ -88,7 +88,7 @@ may be given more than once. They are the
 | `crlf` | end lines with `\r\n`, including the line after each document |
 
 ```
-$ echo '{"b":0.10000000000000001,"a":"</x>"}' | ./jdom_dump -w sort-keys,shortest,escape-slash
+$ echo '{"b":0.10000000000000001,"a":"</x>"}' | jdom_dump -w sort-keys,shortest,escape-slash
 {"a":"<\/x>","b":0.1}
 ```
 
@@ -134,26 +134,26 @@ See [Duplicate keys](jdom.md#duplicate-keys) in jdom.md.
 Format a file for reading:
 
 ```sh
-./jdom_dump -p config.json
+jdom_dump -p config.json
 ```
 
 Normalize a file so that it can be compared with `diff` (sorted keys, tab
 indentation):
 
 ```sh
-./jdom_dump -i t -w sort-keys config.json > config.normalized.json
+jdom_dump -i t -w sort-keys config.json > config.normalized.json
 ```
 
 Validate a file without printing it, using only the exit status:
 
 ```sh
-./jdom_dump -q data.json && echo valid
+jdom_dump -q data.json && echo valid
 ```
 
 Turn concatenated JSON into JSON Lines:
 
 ```
-$ printf '[1] {"a":2}\n"x"' | ./jdom_dump -x multi
+$ printf '[1] {"a":2}\n"x"' | jdom_dump -x multi
 [1]
 {"a":2}
 "x"
@@ -162,7 +162,7 @@ $ printf '[1] {"a":2}\n"x"' | ./jdom_dump -x multi
 Strip comments and trailing commas from a VS Code-style config:
 
 ```
-$ printf '// cfg\n{"a":[1,2,],}' | ./jdom_dump -x jsonc
+$ printf '// cfg\n{"a":[1,2,],}' | jdom_dump -x jsonc
 {"a":[1,2]}
 ```
 
@@ -170,7 +170,7 @@ Clean up a JSON Lines log, dropping the bad lines (the count goes to standard
 error):
 
 ```
-$ printf '{"ok":1}\n{"bad":}\n[2]\n' | ./jdom_dump -x recover
+$ printf '{"ok":1}\n{"bad":}\n[2]\n' | jdom_dump -x recover
 {"ok":1}
 [2]
 1 lines skipped
@@ -179,14 +179,14 @@ $ printf '{"ok":1}\n{"bad":}\n[2]\n' | ./jdom_dump -x recover
 Reject duplicate keys (the offset is the colon after the repeated key):
 
 ```
-$ echo '{"a":1,"a":2}' | ./jdom_dump -x dup-error
+$ echo '{"a":1,"a":2}' | jdom_dump -x dup-error
 error 100 at offset 10 (line 1, column 11): duplicate object key
 ```
 
 Keep one value per key:
 
 ```
-$ echo '{"a":1,"b":2,"a":3}' | ./jdom_dump -x dup-last-wins
+$ echo '{"a":1,"b":2,"a":3}' | jdom_dump -x dup-last-wins
 {"a":3,"b":2}
 ```
 
@@ -195,7 +195,7 @@ more than two levels down become `null`, and standard error reports how many
 were cut:
 
 ```
-$ echo '{"a":{"b":{"c":1}},"d":[[1]]}' | ./jdom_dump -c 2
+$ echo '{"a":{"b":{"c":1}},"d":[[1]]}' | jdom_dump -c 2
 document 0: 2 containers truncated
 {"a":{"b":null},"d":[null]}
 ```
@@ -203,7 +203,7 @@ document 0: 2 containers truncated
 Convert JSON5 to strict JSON:
 
 ```sh
-./jdom_dump -x json5 settings.json5 > settings.json
+jdom_dump -x json5 settings.json5 > settings.json
 ```
 
 ## Read size

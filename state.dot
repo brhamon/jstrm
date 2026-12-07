@@ -24,7 +24,7 @@
 #    [C] JSTRM_ALLOW_COMMENTS  [T] JSTRM_ALLOW_TRAILING_COMMAS
 #    [N] JSTRM_ALLOW_NAN_INF   [5] JSTRM_JSON5_SYNTAX
 #
-# Render with `make dots` (state.dot.pdf, state.dot.png).
+# Render with `make dots` (out/state.dot.pdf, out/state.dot.png).
 digraph BST {
     node [fontname="Arial"];
     edge [fontname="Courier", fontsize=12];

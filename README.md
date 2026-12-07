@@ -25,7 +25,7 @@ NaN/Infinity, and the rest of JSON5.
 | [docs/compatibility.md](docs/compatibility.md) | what the version number promises: API and ABI stability from 1.0 |
 | [CHANGELOG.md](CHANGELOG.md) | changes in each release, including every breaking change |
 | [notes/dom-design.md](notes/dom-design.md) | jdom's design and the reasons behind it |
-| [state.dot](state.dot) | jstrm's state machine; `make dots` renders it as `state.dot.png` and `state.dot.pdf` (needs Graphviz) |
+| [state.dot](state.dot) | jstrm's state machine; `make dots` renders it as `out/state.dot.png` and `out/state.dot.pdf` (needs Graphviz) |
 
 ## Features
 
@@ -61,18 +61,22 @@ otherwise with `strtod` (see
 [Numbers and locales](docs/jstrm.md#numbers-and-locales)).
 
 ```sh
-make                 # libjstrm.a, libjdom.a, and the demo programs (debug build)
+make                 # libjstrm.a, libjdom.a, and the programs (debug build)
 make BUILD=release   # the same, with -O3 -DNDEBUG
 make test            # unit tests for both libraries, with sanitizers
 ```
 
+Everything built goes under `out/`: the Makefile's builds in `out/make/debug`
+and `out/make/release` (so `out/make/debug/jdom_dump`), CMake's in
+`out/build`. `make clean` removes `out/make`.
+
 ### CMake
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # add -DBUILD_SHARED_LIBS=ON for shared libraries
-cmake --build build
-ctest --test-dir build
-cmake --install build --prefix /usr/local
+cmake -S . -B out/build/default -DCMAKE_BUILD_TYPE=Release   # add -DBUILD_SHARED_LIBS=ON for shared libraries
+cmake --build out/build/default
+ctest --test-dir out/build/default
+cmake --install out/build/default --prefix /usr/local
 ```
 
 | Option | Default | Effect |
@@ -164,12 +168,12 @@ ctest --preset x64-release
 cmake --install out/build/x64-release --prefix C:/libs/jstrm
 ```
 
-Without presets, `cmake -S . -B build -G Ninja` and the commands in
+Without presets, `cmake -S . -B out/build/default -G Ninja` and the commands in
 [CMake](#cmake) work too. So does the Visual Studio generator, with a CMake
 new enough to know Visual Studio 2026 (the copy that comes with Visual
-Studio is): `cmake -S . -B build -G "Visual Studio 18 2026"`, then
-`cmake --build build --config Release` and
-`ctest --test-dir build -C Release`. If a separately installed CMake comes
+Studio is): `cmake -S . -B out/build/default -G "Visual Studio 18 2026"`, then
+`cmake --build out/build/default --config Release` and
+`ctest --test-dir out/build/default -C Release`. If a separately installed CMake comes
 first on your `PATH`, the developer shell runs that one instead.
 
 **Static libraries or DLLs.** The libraries are static unless
@@ -364,10 +368,11 @@ jstrm_cli [-s minimal|flatten] [-b bufsize] [-x flag,...] [-p] [-v] [-P] FILE...
 See [docs/jdom_dump.md](docs/jdom_dump.md) for more about `jdom_dump`. Both exit
 with 0 if the input parsed and 1 if it didn't. `jdom_dump` exits
 with 2 for a usage error. Options come before file names. The examples use a
-POSIX shell; on Windows, see [Shells](#windows).
+POSIX shell, with `jdom_dump` on the `PATH` (installed, or run it from
+`out/make/debug/`); on Windows, see [Shells](#windows).
 
 ```sh
-$ echo '{"a":[1,2.50,"x"]}' | ./jdom_dump -p
+$ echo '{"a":[1,2.50,"x"]}' | jdom_dump -p
 {
   "a": [
     1,
@@ -375,7 +380,7 @@ $ echo '{"a":[1,2.50,"x"]}' | ./jdom_dump -p
     "x"
   ]
 }
-$ printf '{"ok":1}\n{"bad":}\n[2]\n' | ./jdom_dump -x recover
+$ printf '{"ok":1}\n{"bad":}\n[2]\n' | jdom_dump -x recover
 {"ok":1}
 [2]
 1 lines skipped
@@ -390,7 +395,7 @@ $ printf '{"ok":1}\n{"bad":}\n[2]\n' | ./jdom_dump -x recover
 | `make jsonts JSONTS=dir` | [JSONTestSuite](https://github.com/nst/JSONTestSuite) through jstrm and jdom, at two read sizes |
 | `make fuzz` / `make fuzz-jdom` | libFuzzer (needs clang); `FUZZ_TIME`, `FUZZ_JOBS`, `FUZZ_SEEDS` |
 | `make fuzz-replay` / `make fuzz-jdom-replay` | rerun the saved corpus and regression inputs with any compiler |
-| `ctest --test-dir build` or `ctest --preset P` | with CMake, on any platform: `int_vector_test`, `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), and a `jdom_dump` check |
+| `ctest --test-dir out/build/default` or `ctest --preset P` | with CMake, on any platform: `int_vector_test`, `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), and a `jdom_dump` check |
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs
 these on every push to `main` and every pull request:
