@@ -351,7 +351,7 @@ The full descriptions are in [docs/jstrm.md](docs/jstrm.md#flags) and
 | `echo_jstrm` | example: read any number of JSON values with jstrm and write each back out compactly, one per line (`-d DEPTH` raises the nesting limit) |
 | `echo_jdom` | example: the same with jdom: the streaming parser hands each document to a callback, which writes it with `jdom_write` |
 | `ghruns_jstrm` | example: collect each object of `gh run list --json ...` output into a struct, tracking nesting in the parser's context, and print the runs that match `FIELD=VALUE` filters |
-| `ghruns_jdom` | example: the same with jdom: parse the whole input into a document, walk the array of runs, and print the matching ones |
+| `ghruns_jdom` | example: the same with jdom: the match `.[]` (detached) hands over each run as a finished object as soon as it arrives, so memory stays at one run |
 
 ```
 jdom_dump [-p] [-i indent] [-a] [-w option,...] [-q] [-b bufsize] [-x flag,...]

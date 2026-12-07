@@ -48,7 +48,8 @@ change is listed here.
 - **Examples:** `examples/ghruns_jstrm.c` and `examples/ghruns_jdom.c`
   filter the output of `gh run list --json ...`; `examples/echo_jstrm.c`
   and `examples/echo_jdom.c` read JSON and write it back out compactly.
-  Each pair does the same job, once with jstrm and once with jdom.
+  Each pair does the same job, once with jstrm and once with jdom;
+  `ghruns_jdom` streams with the match `.[]`, in the memory of one run.
 
 ### Fixed
 

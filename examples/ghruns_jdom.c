@@ -4,10 +4,12 @@
 /*
  * ghruns_jdom: list GitHub Actions runs, filtered, using jdom.
  *
- * The same program as ghruns_jstrm.c, written with the DOM instead of
- * callbacks: read all of `gh run list --json ...` into memory, parse it into
- * a document, walk the array of runs, and print the runs that pass the
- * filters. The output is the same as ghruns_jstrm's.
+ * The same program as ghruns_jstrm.c, written with jdom's streaming parser
+ * and a match: the pattern .[] hands over each run of `gh run list --json
+ * ...` as a finished object as soon as its closing brace arrives. The run
+ * is filtered and printed there, then detached, so only one run is in
+ * memory at a time, however long the list. The output is the same as
+ * ghruns_jstrm's.
  *
  *   gh run list --json conclusion,createdAt,databaseId,displayTitle,event,\
  *   headBranch,headSha,name,number,startedAt,status,updatedAt,url,\
@@ -16,17 +18,19 @@
  *   usage: ghruns_jdom [FIELD=VALUE ...] [FILE]
  *
  * What it shows about jdom:
- *   - parsing a whole buffer with jdom_parse, and reporting where it failed
- *   - checking a value's type, and walking an array with begin/end pointers
+ *   - jdom_parser_match with a jq path (.[]) and JDOM_MATCH_DETACH: values
+ *     delivered as they complete, in the memory of one
+ *   - the match record: m->index numbers the runs, and m->key tells an
+ *     object's members (which .[] also matches) from array elements
+ *   - the pattern "." alongside, to check the whole document at its end
  *   - looking up object members by key; the strings stay in the document,
  *     so nothing is copied
  *   - the accessors accept NULL (a missing member) and say whether the
  *     value had the type asked for, so absent or odd fields need no
  *     special cases
- *   - one jdom_doc_free releases the whole tree
  *
- * Compared with ghruns_jstrm.c: no parse state and no copies, but the whole
- * input and its tree are in memory at once.
+ * Compared with ghruns_jstrm.c: no parse state of its own and no copies;
+ * jdom builds each run's small tree, which costs a little more time.
  */
 #include <inttypes.h>
 #include <stdbool.h>
@@ -115,61 +119,76 @@ static void show_run(const struct jdom_value *run)
            member_string(run, "createdAt"), member_string(run, "displayTitle"));
 }
 
-/* Walk the array of runs, showing those that pass every filter. */
-static bool show_runs(const struct jdom_value *root, const struct filter *filters, int nfilters)
+/* ------------------------------------------------------------ the parse */
+
+struct state {
+    const struct filter *filters;
+    int nfilters;
+    size_t seen, shown;
+    char error[64]; /* why a callback stopped the parse, if one did */
+};
+
+static bool stop(struct state *st, const char *why)
 {
-    if (jdom_type(root) != JDOM_ARRAY) {
-        fputs("the input is not an array\n", stderr);
-        return false;
-    }
-    size_t seen = 0, shown = 0;
-    bool ok = true;
-    for (const struct jdom_value *run = jdom_array_begin(root); run != jdom_array_end(root); ++run) {
-        if (jdom_type(run) != JDOM_OBJECT) {
-            fprintf(stderr, "array element %zu is not an object\n", seen);
-            ok = false;
-            break;
-        }
-        ++seen;
-        int i = 0;
-        while (i < nfilters && matches(&filters[i], run)) ++i;
-        if (i == nfilters) {
-            show_run(run);
-            ++shown;
-        }
-    }
-    fprintf(stderr, "%zu of %zu runs shown\n", shown, seen);
-    return ok;
+    snprintf(st->error, sizeof(st->error), "%s", why);
+    return false; /* jdom_parser_finish reports a cancelled parse */
 }
 
-/* Read all of f into a buffer the caller frees; NULL on error. */
-static char *read_all(FILE *f, size_t *len)
+/* The .[] match: each run, as soon as it is complete. It is detached after
+ * this returns, so it is used here and not kept. */
+static bool on_run(void *cargo, const struct jdom_match *m)
 {
-    size_t cap = 65536, n = 0;
-    char *buf = (char *)malloc(cap);
-    while (buf != NULL) {
-        n += fread(buf + n, 1, cap - n, f);
-        if (n < cap) break; /* end of input, or an error */
-        char *bigger = cap <= SIZE_MAX / 2 ? (char *)realloc(buf, cap * 2) : NULL;
-        if (bigger == NULL) {
-            free(buf);
-            buf = NULL;
-            break;
-        }
-        buf = bigger;
-        cap *= 2;
+    struct state *st = (struct state *)cargo;
+    /* .[] matches the members of an object as well as the elements of an
+     * array; a member has a key */
+    if (m->key != NULL) return stop(st, "the input is not an array");
+    if (jdom_type(m->value) != JDOM_OBJECT) {
+        snprintf(st->error, sizeof(st->error), "array element %zu is not an object", m->index);
+        return false;
     }
-    if (buf == NULL) {
-        fputs("out of memory\n", stderr);
-        return NULL;
+    ++st->seen;
+    int i = 0;
+    while (i < st->nfilters && matches(&st->filters[i], m->value)) ++i;
+    if (i == st->nfilters) {
+        show_run(m->value);
+        ++st->shown;
     }
+    return true;
+}
+
+/* The "." match: the whole document, at its end (the runs are detached by
+ * then). A scalar document has no elements for .[] to match. */
+static bool on_document(void *cargo, const struct jdom_match *m)
+{
+    struct state *st = (struct state *)cargo;
+    if (jdom_type(m->value) != JDOM_ARRAY) return stop(st, "the input is not an array");
+    return true;
+}
+
+/* Parse one gh run list document from f, showing the runs that pass. */
+static bool read_runs(FILE *f, struct state *st)
+{
+    struct jdom_parser parser;
+    jdom_parser_init(&parser, 0);
+    jdom_parser_match(&parser, ".[]", JDOM_MATCH_DETACH, on_run, st, NULL);
+    jdom_parser_match(&parser, ".", 0, on_document, st, NULL);
+    char buf[4096];
+    size_t n;
+    bool ok = true;
+    while (ok && (n = fread(buf, 1, sizeof(buf), f)) > 0) ok = jdom_parser_update(&parser, buf, n);
     if (ferror(f)) {
         perror("read");
-        free(buf);
-        return NULL;
+        ok = false;
     }
-    *len = n;
-    return buf;
+    /* always finish: it reports a truncated input and frees the parser */
+    ok = jdom_parser_finish(&parser) && ok;
+    const struct jdom_error *err = jdom_parser_error(&parser);
+    if (err->code != 0) {
+        /* when one of our callbacks stopped the parse, say why */
+        const char *msg = err->code == jstrm_err_cancel && st->error[0] != 0 ? st->error : err->message;
+        fprintf(stderr, "line %zu, column %zu: %s\n", err->line, err->col, msg);
+    }
+    return ok;
 }
 
 static const struct field *find_field(const char *name, size_t len)
@@ -216,26 +235,13 @@ int main(int argc, char *argv[])
         free(filters);
         return 1;
     }
-    size_t len = 0;
-    char *text = read_all(in, &len);
+    struct state st;
+    memset(&st, 0, sizeof(st));
+    st.filters = filters;
+    st.nfilters = nfilters;
+    bool ok = read_runs(in, &st);
     if (in != stdin) fclose(in);
-    if (text == NULL) {
-        free(filters);
-        return 1;
-    }
-
-    /* the document keeps its own copy of everything, so the text can go */
-    struct jdom_error err;
-    struct jdom_doc *doc = jdom_parse(text, len, 0, &err);
-    free(text);
-    if (doc == NULL) {
-        fprintf(stderr, "line %zu, column %zu: %s\n", err.line, err.col, err.message);
-        free(filters);
-        return 1;
-    }
-
-    bool ok = show_runs(jdom_root(doc), filters, nfilters);
-    jdom_doc_free(doc); /* the whole tree, with every string in it */
+    fprintf(stderr, "%zu of %zu runs shown\n", st.shown, st.seen);
     free(filters);
     return ok ? 0 : 1;
 }
