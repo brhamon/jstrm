@@ -444,10 +444,10 @@ be freed by the other. `p` may be `NULL`.
 ## Version
 
 ```c
-#define JSTRM_VERSION_MAJOR 0
-#define JSTRM_VERSION_MINOR 3
+#define JSTRM_VERSION_MAJOR 1
+#define JSTRM_VERSION_MINOR 0
 #define JSTRM_VERSION_PATCH 0
-#define JSTRM_VERSION_STRING "0.3.0"
+#define JSTRM_VERSION_STRING "1.0.0"
 #define JSTRM_VERSION  /* MAJOR * 10000 + MINOR * 100 + PATCH */
 
 const char *jstrm_version_string(void);

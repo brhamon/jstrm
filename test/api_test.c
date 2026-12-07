@@ -53,6 +53,7 @@ PIN(jstrm_err_flags, 14);
 PIN(jdom_err_duplicate_key, 100);
 PIN(jdom_err_too_large, 101);
 PIN(jdom_err_flags, 102);
+PIN(jdom_err_pattern, 103);
 
 PIN(JDOM_MISSING, 0);
 PIN(JDOM_NULL, 1);
@@ -77,6 +78,7 @@ PIN(JSTRM_JSONC, 0x18u);
 PIN(JSTRM_JSON5, 0x78u);
 
 PIN(JDOM_CLONE_ALL, 0u);
+PIN(JDOM_MATCH_DETACH, 1u);
 PIN(JDOM_DUP_SHIFT, 16);
 PIN(JDOM_DUP_MASK, 0x70000u);
 PIN(JDOM_DUP_KEEP_LAST, 0x00000u);

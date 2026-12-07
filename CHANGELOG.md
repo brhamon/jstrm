@@ -2,10 +2,16 @@
 
 All notable changes to jstrm and jdom. They share one version number;
 [docs/compatibility.md](docs/compatibility.md) says what it promises.
-Before 1.0, any release may break the API or the ABI, and each breaking
-change is listed here.
+Before 1.0, any release could break the API or the ABI; from 1.0.0 on,
+only a new major version may, and each breaking change is listed here.
 
-## Unreleased
+## 1.0.0 - 2026-12-06
+
+The first stable release: from here on, the API and ABI follow
+[docs/compatibility.md](docs/compatibility.md). The shared libraries' soname
+is now `libjstrm.so.1` and `libjdom.so.1` (it was `.so.0.3`), and CMake's
+`find_package(jstrm 1.0)` accepts any later 1.x. The breaking changes below
+are relative to 0.3.0.
 
 ### Breaking changes
 

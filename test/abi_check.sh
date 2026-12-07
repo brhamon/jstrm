@@ -14,9 +14,9 @@
 #
 # Passes: no change, or only additions (new functions, new enumerators).
 # Fails: anything else, such as a removed function, a changed signature, or a
-# changed public struct. Before 1.0 an intended break is recorded by running
-# --update in the same commit; from 1.0 on, that needs a new major version
-# (see the stability policy).
+# changed public struct. From 1.0 on, an intended break needs a new major
+# version (see docs/compatibility.md), recorded by running --update in the
+# same commit.
 set -eu
 
 update=0
