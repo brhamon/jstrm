@@ -898,8 +898,9 @@ For the input `{"a":42,"b":[1,2,3]}`:
 - `ghruns_jdom` streams: `.[]` with `JDOM_MATCH_DETACH`, so each run is
   filtered and printed as it arrives, in the memory of one run, with the
   same `jdom_object_get` calls and the same output as `ghruns_jstrm`.
-- A new SSE example strips Server-Sent Events framing and matches
-  `.choices[].delta.content` to print tokens as they arrive.
+- `sse_jdom` strips Server-Sent Events framing and matches
+  `.choices[].delta.content` (or any `-p` pattern) to print tokens as they
+  arrive.
 - The whole-input style (`jdom_parse`) stays in the `jdom.md` examples and
   `jdom_dump`.
 

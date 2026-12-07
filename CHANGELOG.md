@@ -50,6 +50,8 @@ change is listed here.
   and `examples/echo_jdom.c` read JSON and write it back out compactly.
   Each pair does the same job, once with jstrm and once with jdom;
   `ghruns_jdom` streams with the match `.[]`, in the memory of one run.
+  `examples/sse_jdom.c` prints a chat API's streamed answer as it arrives
+  (Server-Sent Events, as OpenAI's Chat Completions and Responses APIs send).
 
 ### Fixed
 

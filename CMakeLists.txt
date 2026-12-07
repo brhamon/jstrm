@@ -143,7 +143,9 @@ if(JSTRM_BUILD_TOOLS)
         add_executable(${prog}_jdom examples/${prog}_jdom.c)
         target_link_libraries(${prog}_jdom PRIVATE jdom)
     endforeach()
-    foreach(prog jdom_dump jstrm_cli saxout ghruns_jstrm ghruns_jdom echo_jstrm echo_jdom)
+    add_executable(sse_jdom examples/sse_jdom.c)
+    target_link_libraries(sse_jdom PRIVATE jdom)
+    foreach(prog jdom_dump jstrm_cli saxout ghruns_jstrm ghruns_jdom echo_jstrm echo_jdom sse_jdom)
         target_compile_definitions(${prog} PRIVATE _GNU_SOURCE) # open, read (tools/prog_util.h)
         jstrm_warnings(${prog})
         if(MSVC)
@@ -276,6 +278,22 @@ if(JSTRM_BUILD_TESTS)
                      COMMAND ${prog} ${CMAKE_CURRENT_SOURCE_DIR}/examples/${prog}.c)
             set_tests_properties(example_${prog}_bad_input PROPERTIES WILL_FAIL TRUE)
         endforeach()
+        # sse_jdom prints the text of the sample streams, and rejects an event
+        # that isn't JSON
+        add_test(NAME example_sse_jdom_chat
+                 COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:sse_jdom>
+                         -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/sse_chat.txt
+                         -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/examples/sse_chat.expected
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test/expect_output.cmake)
+        add_test(NAME example_sse_jdom_responses
+                 COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:sse_jdom>
+                         -DARGS=-e$<SEMICOLON>response.output_text.delta$<SEMICOLON>-p$<SEMICOLON>.delta
+                         -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/sse_responses.txt
+                         -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/examples/sse_responses.expected
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test/expect_output.cmake)
+        add_test(NAME example_sse_jdom_bad_event
+                 COMMAND sse_jdom ${CMAKE_CURRENT_SOURCE_DIR}/test/sse_bad_event.txt)
+        set_tests_properties(example_sse_jdom_bad_event PROPERTIES WILL_FAIL TRUE)
     endif()
     if(TARGET jdom_dump AND NOT CMAKE_VERSION VERSION_LESS 3.18)
         # the installed tool works end to end, byte for byte (needs CMake 3.18)
