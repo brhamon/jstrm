@@ -68,7 +68,8 @@ static void log_append(struct log *lg, const char *fmt, ...)
     for (;;) {
         size_t avail = lg->cap - lg->sz;
         va_start(ap, fmt);
-        int n = vsnprintf(lg->buf + lg->sz, avail, fmt, ap);
+        /* the buffer starts out NULL, and NULL + 0 is undefined */
+        int n = vsnprintf(lg->buf != NULL ? lg->buf + lg->sz : NULL, avail, fmt, ap);
         va_end(ap);
         if (n < 0) abort();
         if ((size_t)n < avail) {

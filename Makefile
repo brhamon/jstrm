@@ -29,8 +29,8 @@ CLI_OBJECTS = $(CLI_SOURCES:%.c=$(OBJ)/%.o)
 DUMP_OBJECTS = $(OBJ)/tools/jdom_dump.o
 
 # examples/: programs that show how to use the libraries, with jstrm or jdom
-JSTRM_EXAMPLES = saxout ghruns
-JDOM_EXAMPLES = ghruns_jdom
+JSTRM_EXAMPLES = saxout ghruns_jstrm echo_jstrm
+JDOM_EXAMPLES = ghruns_jdom echo_jdom
 EXAMPLES = $(JSTRM_EXAMPLES) $(JDOM_EXAMPLES)
 EXAMPLE_OBJECTS = $(EXAMPLES:%=$(OBJ)/examples/%.o)
 
@@ -123,15 +123,21 @@ $(B)/jdom_test: $(JDOM_TEST_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_impl.h jstrm_
 	$(CC) $(CFLAGS) -g $(SANITIZE) $(TEST_ALLOC) -o $@ $(LDFLAGS) $(JDOM_TEST_SOURCES) $(LIBS) -lm
 
 .PHONY: test test-locale
-test: $(B)/int_vector_test $(B)/jstrm_test $(B)/jdom_test $(B)/ghruns $(B)/ghruns_jdom
+test: $(B)/int_vector_test $(B)/jstrm_test $(B)/jdom_test $(B)/ghruns_jstrm $(B)/ghruns_jdom \
+	$(B)/echo_jstrm $(B)/echo_jdom
 	$(B)/int_vector_test
 	$(B)/jstrm_test
 	$(B)/jdom_test
-	$(B)/ghruns head_branch=main event=push examples/ghruns.json 2>&1 | grep '2 of 8 runs shown'
+	$(B)/ghruns_jstrm head_branch=main event=push examples/ghruns.json 2>&1 | grep '2 of 8 runs shown'
 	$(B)/ghruns_jdom head_branch=main event=push examples/ghruns.json 2>&1 | grep '2 of 8 runs shown'
-	$(B)/ghruns examples/ghruns.json > $(B)/ghruns.out
+	$(B)/ghruns_jstrm examples/ghruns.json > $(B)/ghruns_jstrm.out
 	$(B)/ghruns_jdom examples/ghruns.json > $(B)/ghruns_jdom.out
-	cmp $(B)/ghruns.out $(B)/ghruns_jdom.out
+	cmp $(B)/ghruns_jstrm.out $(B)/ghruns_jdom.out
+	for p in echo_jstrm echo_jdom; do \
+	  $(B)/$$p examples/echo.json | cmp - examples/echo.expected && \
+	  $(B)/$$p examples/echo.expected | cmp - examples/echo.expected && \
+	  ! $(B)/$$p examples/$$p.c 2>/dev/null || exit 1; \
+	done
 
 # Run the tests again in a decimal-comma locale. The locale is compiled into a
 # private directory with localedef, so no root access or installed locale is needed.

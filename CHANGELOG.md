@@ -26,11 +26,15 @@ change is listed here.
 
 - **Programs renamed:** `main` is now `jstrm_cli`, a test tool built from
   `test/` (JSONTestSuite runs it), and `example` is now `examples/saxout`.
+- `examples/saxout.c` no longer uses `JSTRM_UNUSED`, so it builds with only
+  the installed headers.
 
 ### Added
 
-- **Examples:** `examples/ghruns.c` (jstrm) and `examples/ghruns_jdom.c`
-  (jdom) filter the output of `gh run list --json ...`.
+- **Examples:** `examples/ghruns_jstrm.c` and `examples/ghruns_jdom.c`
+  filter the output of `gh run list --json ...`; `examples/echo_jstrm.c`
+  and `examples/echo_jdom.c` read JSON and write it back out compactly.
+  Each pair does the same job, once with jstrm and once with jdom.
 
 ### Fixed
 

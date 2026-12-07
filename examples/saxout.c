@@ -2,88 +2,99 @@
  * Copyright (c) 2026 Brian Hamon
  */
 #include "jstrm.h"
-#include "compatibility.h"
 #include <stdio.h>
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 
 
-static bool my_null(void *cargo JSTRM_UNUSED)
+static bool my_null(void *cargo)
 {
+    (void)cargo; /* unused */
     printf("cb: null\n");
     return true;
 }
 
-static bool my_boolean(void *cargo JSTRM_UNUSED, bool val)
+static bool my_boolean(void *cargo, bool val)
 {
+    (void)cargo; /* unused */
     printf("cb: %s\n", val ? "true" : "false");
     return true;
 }
 
-static bool my_number_int(void *cargo JSTRM_UNUSED, int64_t val)
+static bool my_number_int(void *cargo, int64_t val)
 {
+    (void)cargo; /* unused */
     printf("cb: (int)%" PRId64 "\n", val);
     return true;
 }
 
-static bool my_number_unsigned(void *cargo JSTRM_UNUSED, uint64_t val)
+static bool my_number_unsigned(void *cargo, uint64_t val)
 {
+    (void)cargo; /* unused */
     printf("cb: (unsigned)%" PRIu64 "\n", val);
     return true;
 }
 
-static bool my_number_double(void *cargo JSTRM_UNUSED, double val,
+static bool my_number_double(void *cargo, double val,
                              int precision)
 {
+    (void)cargo; /* unused */
     printf("cb: (double)%.*g\n", precision > 0 ? precision : 1, val);
     return true;
 }
 
-static bool my_start_object(void *cargo JSTRM_UNUSED)
+static bool my_start_object(void *cargo)
 {
+    (void)cargo; /* unused */
     printf("cb: {\n");
     return true;
 }
 
-static bool my_end_object(void *cargo JSTRM_UNUSED)
+static bool my_end_object(void *cargo)
 {
+    (void)cargo; /* unused */
     printf("cb: }\n");
     return true;
 }
 
-static bool my_start_array(void *cargo JSTRM_UNUSED)
+static bool my_start_array(void *cargo)
 {
+    (void)cargo; /* unused */
     printf("cb: [\n");
     return true;
 }
 
-static bool my_end_array(void *cargo JSTRM_UNUSED)
+static bool my_end_array(void *cargo)
 {
+    (void)cargo; /* unused */
     printf("cb: ]\n");
     return true;
 }
 
 /* strings are borrowed: valid only until the callback returns */
-static bool my_key(void *cargo JSTRM_UNUSED, const char *name, size_t sz)
+static bool my_key(void *cargo, const char *name, size_t sz)
 {
+    (void)cargo; /* unused */
     printf("cb: key=\"%.*s\"\n", (int)sz, name);
     return true;
 }
 
-static bool my_string(void *cargo JSTRM_UNUSED, const char *str, size_t sz)
+static bool my_string(void *cargo, const char *str, size_t sz)
 {
+    (void)cargo; /* unused */
     printf("cb: string=\"%.*s\"\n", (int)sz, str);
     return true;
 }
 
-static bool my_parse_error(void *cargo JSTRM_UNUSED,
+static bool my_parse_error(void *cargo,
                            size_t ofs,
                            size_t line_nbr,
                            size_t col_nbr,
                            const char *msg,
                            int err)
 {
+    (void)cargo; /* unused */
     fprintf(stderr, "err %d: ofs=%zu l=%zu c=%zu %s\n", err, ofs, line_nbr, col_nbr, msg);
     return true;
 }

@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Brian Hamon
  */
 /*
- * ghruns: list GitHub Actions runs, filtered.
+ * ghruns_jstrm: list GitHub Actions runs, filtered, using jstrm.
  *
  * Reads the JSON that `gh run list --json ...` prints (an array with one
  * object per run), collects each run into a struct run, and hands it to a
@@ -10,9 +10,9 @@
  *
  *   gh run list --json conclusion,createdAt,databaseId,displayTitle,event,\
  *   headBranch,headSha,name,number,startedAt,status,updatedAt,url,\
- *   workflowDatabaseId,workflowName | ghruns head_branch=main event=push
+ *   workflowDatabaseId,workflowName | ghruns_jstrm head_branch=main event=push
  *
- *   usage: ghruns [FIELD=VALUE ...] [FILE]
+ *   usage: ghruns_jstrm [FIELD=VALUE ...] [FILE]
  *
  * A filter names a member of struct run; a run is shown when every filter
  * matches. Without FILE, the JSON is read from standard input.
@@ -399,7 +399,7 @@ int main(int argc, char *argv[])
         }
         const struct field *f = eq != NULL ? find_field(argv[i], (size_t)(eq - argv[i])) : NULL;
         if (f == NULL) {
-            fprintf(stderr, "usage: ghruns [FIELD=VALUE ...] [FILE]\nfields:");
+            fprintf(stderr, "usage: ghruns_jstrm [FIELD=VALUE ...] [FILE]\nfields:");
             for (size_t k = 0; k < NFIELDS; ++k) fprintf(stderr, " %s", fields[k].c_name);
             fputc('\n', stderr);
             free(filters.list);

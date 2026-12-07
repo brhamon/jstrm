@@ -4,10 +4,10 @@
 /*
  * ghruns_jdom: list GitHub Actions runs, filtered, using jdom.
  *
- * The same program as ghruns.c, written with the DOM instead of callbacks:
- * read all of `gh run list --json ...` into memory, parse it into a
- * document, walk the array of runs, and print the runs that pass the
- * filters. The output is the same as ghruns's.
+ * The same program as ghruns_jstrm.c, written with the DOM instead of
+ * callbacks: read all of `gh run list --json ...` into memory, parse it into
+ * a document, walk the array of runs, and print the runs that pass the
+ * filters. The output is the same as ghruns_jstrm's.
  *
  *   gh run list --json conclusion,createdAt,databaseId,displayTitle,event,\
  *   headBranch,headSha,name,number,startedAt,status,updatedAt,url,\
@@ -25,8 +25,8 @@
  *     special cases
  *   - one jdom_doc_free releases the whole tree
  *
- * Compared with ghruns.c: no parse state and no copies, but the whole input
- * and its tree are in memory at once.
+ * Compared with ghruns_jstrm.c: no parse state and no copies, but the whole
+ * input and its tree are in memory at once.
  */
 #include <inttypes.h>
 #include <stdbool.h>
@@ -41,7 +41,8 @@
 /* ----------------------------------------------------------------- fields */
 
 /* The fields a filter may name: gh's key, and its name in snake_case (as the
- * members of struct run in ghruns.c, so both programs take the same filters). */
+ * members of struct run in ghruns_jstrm.c, so both programs take the same
+ * filters). */
 enum field_type { FIELD_STRING, FIELD_INT };
 
 struct field {

@@ -137,21 +137,26 @@ if(JSTRM_BUILD_TOOLS)
     # examples/: programs that show how to use the libraries
     add_executable(saxout examples/saxout.c)
     target_link_libraries(saxout PRIVATE jstrm)
-    add_executable(ghruns examples/ghruns.c)
-    target_link_libraries(ghruns PRIVATE jstrm)
-    add_executable(ghruns_jdom examples/ghruns_jdom.c)
-    target_link_libraries(ghruns_jdom PRIVATE jdom)
-    foreach(prog jdom_dump jstrm_cli saxout ghruns ghruns_jdom)
+    foreach(prog ghruns echo)
+        add_executable(${prog}_jstrm examples/${prog}_jstrm.c)
+        target_link_libraries(${prog}_jstrm PRIVATE jstrm)
+        add_executable(${prog}_jdom examples/${prog}_jdom.c)
+        target_link_libraries(${prog}_jdom PRIVATE jdom)
+    endforeach()
+    foreach(prog jdom_dump jstrm_cli saxout ghruns_jstrm ghruns_jdom echo_jstrm echo_jdom)
         target_compile_definitions(${prog} PRIVATE _GNU_SOURCE) # open, read (tools/prog_util.h)
         jstrm_warnings(${prog})
         if(MSVC)
             # strerror, _open: the suggested *_s replacements aren't portable C
             target_compile_definitions(${prog} PRIVATE _CRT_SECURE_NO_WARNINGS)
-            # unreferenced parameters: the callbacks mark theirs JSTRM_UNUSED, which
-            # MSVC can't express; gcc and clang still check them
-            target_compile_options(${prog} PRIVATE /wd4100)
         endif()
     endforeach()
+    if(MSVC)
+        # unreferenced parameters: jstrm_cli marks its JSTRM_UNUSED, which MSVC
+        # can't express; gcc and clang still check them. The other programs use
+        # (void) instead, so MSVC checks them too.
+        target_compile_options(jstrm_cli PRIVATE /wd4100)
+    endif()
 endif()
 
 # ------------------------------------------------------------------ tests
@@ -238,27 +243,39 @@ if(JSTRM_BUILD_TESTS)
                          -DLIBS=$<TARGET_FILE:jstrm>$<SEMICOLON>$<TARGET_FILE:jdom>
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_exports.cmake)
     endif()
-    if(TARGET ghruns)
-        # the examples still work: ghruns filters the sample, and rejects input that isn't JSON
-        add_test(NAME example_ghruns
-                 COMMAND ghruns head_branch=main event=push ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json)
-        set_tests_properties(example_ghruns PROPERTIES PASS_REGULAR_EXPRESSION "2 of 8 runs shown")
-        add_test(NAME example_ghruns_bad_input
-                 COMMAND ghruns ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.c)
-        set_tests_properties(example_ghruns_bad_input PROPERTIES WILL_FAIL TRUE)
-    endif()
-    if(TARGET ghruns_jdom)
-        add_test(NAME example_ghruns_jdom
-                 COMMAND ghruns_jdom head_branch=main event=push ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json)
-        set_tests_properties(example_ghruns_jdom PROPERTIES PASS_REGULAR_EXPRESSION "2 of 8 runs shown")
-        add_test(NAME example_ghruns_jdom_bad_input
-                 COMMAND ghruns_jdom ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.c)
-        set_tests_properties(example_ghruns_jdom_bad_input PROPERTIES WILL_FAIL TRUE)
+    if(TARGET ghruns_jstrm)
+        # the examples still work: each ghruns filters the sample, and rejects input
+        # that isn't JSON
+        foreach(prog ghruns_jstrm ghruns_jdom)
+            add_test(NAME example_${prog}
+                     COMMAND ${prog} head_branch=main event=push ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json)
+            set_tests_properties(example_${prog} PROPERTIES PASS_REGULAR_EXPRESSION "2 of 8 runs shown")
+            add_test(NAME example_${prog}_bad_input
+                     COMMAND ${prog} ${CMAKE_CURRENT_SOURCE_DIR}/examples/${prog}.c)
+            set_tests_properties(example_${prog}_bad_input PROPERTIES WILL_FAIL TRUE)
+        endforeach()
         # the jstrm and jdom versions print the same thing
         add_test(NAME example_ghruns_same_output
-                 COMMAND ${CMAKE_COMMAND} -DA=$<TARGET_FILE:ghruns> -DB=$<TARGET_FILE:ghruns_jdom>
+                 COMMAND ${CMAKE_COMMAND} -DA=$<TARGET_FILE:ghruns_jstrm> -DB=$<TARGET_FILE:ghruns_jdom>
                          -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/test/same_output.cmake)
+        # each echo writes the sample compactly, writes its output again unchanged,
+        # and rejects input that isn't JSON
+        foreach(prog echo_jstrm echo_jdom)
+            add_test(NAME example_${prog}
+                     COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:${prog}>
+                             -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.json
+                             -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.expected
+                             -P ${CMAKE_CURRENT_SOURCE_DIR}/test/expect_output.cmake)
+            add_test(NAME example_${prog}_again
+                     COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:${prog}>
+                             -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.expected
+                             -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.expected
+                             -P ${CMAKE_CURRENT_SOURCE_DIR}/test/expect_output.cmake)
+            add_test(NAME example_${prog}_bad_input
+                     COMMAND ${prog} ${CMAKE_CURRENT_SOURCE_DIR}/examples/${prog}.c)
+            set_tests_properties(example_${prog}_bad_input PROPERTIES WILL_FAIL TRUE)
+        endforeach()
     endif()
     if(TARGET jdom_dump AND NOT CMAKE_VERSION VERSION_LESS 3.18)
         # the installed tool works end to end, byte for byte (needs CMake 3.18)
