@@ -1,12 +1,12 @@
 *.o
-main
+jstrm_cli
 state.dot.pdf
 jstrm_test
-example
+saxout
 int_vector_test
 libjstrm.a
 .locale/
-main_san
+jstrm_cli_san
 fuzz_jstrm
 fuzz_replay
 .fuzz/

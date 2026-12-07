@@ -108,7 +108,7 @@ jobs:
         run: |
           grep -v '^#' notes/JSONTestSuite.results.txt > expected.txt
           status=0
-          for parser in ./main_san ./jdom_dump_san; do
+          for parser in ./jstrm_cli_san ./jdom_dump_san; do
             for opts in "" "-b 1"; do
               # word splitting of $opts is intended ("-b 1" is two arguments)
               PARSER=$parser test/jsonts.sh JSONTestSuite $opts > got.txt || status=1

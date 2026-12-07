@@ -10,8 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "compatibility.h"
-#include "jstrm.h"
+#include "../compatibility.h"
+#include "../jstrm.h"
 
 struct stats {
     uint64_t nbr_null;

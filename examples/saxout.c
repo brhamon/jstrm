@@ -6,10 +6,8 @@
 #include <stdio.h>
 #include <inttypes.h>
 #include <stdlib.h>
-#include <errno.h>
 #include <string.h>
 
-#include "prog_util.h"
 
 static bool my_null(void *cargo JSTRM_UNUSED)
 {
@@ -108,27 +106,26 @@ static const struct jstrm_sax my_sax = {
 
 static bool do_one(const char *fname)
 {
-    int fd;
     char buf[8];
-    ptrdiff_t nbr_of_bytes;
-    fd = prog_open(fname);
-    if (fd < 0) {
-        fprintf(stderr, "failed to open %s\n%s\n", fname, strerror(errno));
+    size_t nbr_of_bytes;
+    /* binary mode: on Windows, text mode would alter the input */
+    FILE *f = fopen(fname, "rb");
+    if (f == NULL) {
+        perror(fname);
         return false;
     }
     struct jstrm jstrm;
     bool ok = true;
     jstrm_init(&jstrm, &my_sax, NULL, 0);
     /* a tiny buffer, to show that input may be split anywhere */
-    while (ok && (nbr_of_bytes = prog_read(fd, buf, sizeof(buf))) != 0) {
-        if (nbr_of_bytes < 0) {
-            fprintf(stderr, "error reading %s\n%s\n", fname, strerror(errno));
-            ok = false;
-            break;
-        }
-        ok = jstrm_update(&jstrm, buf, (size_t)nbr_of_bytes);
+    while (ok && (nbr_of_bytes = fread(buf, 1, sizeof(buf), f)) != 0) {
+        ok = jstrm_update(&jstrm, buf, nbr_of_bytes);
     }
-    prog_close(fd);
+    if (ferror(f)) {
+        perror(fname);
+        ok = false;
+    }
+    fclose(f);
     /* always call jstrm_finish: it releases the parser's resources */
     ok = jstrm_finish(&jstrm) && ok;
     if (!ok || jstrm_warnings(&jstrm)) {
@@ -142,7 +139,6 @@ int main(int argc, char *argv[])
 {
     int i;
     bool ok = true;
-    prog_binary_stdio();
     for (i = 1; i < argc; ++i) {
         ok = do_one(argv[i]) && ok;
     }

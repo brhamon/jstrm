@@ -79,7 +79,8 @@ These can change in any release:
   `jdom_doc_ptr_vector` needs. These headers are installed only because
   `jdom_vectors.h` uses them. `JSTRM_UNUSED` and the `DECLARE_VECTOR*` and
   `DEFINE_VECTOR*` macros aren't meant for programs to use.
-- the programs (`jdom_dump`, `main`, `example`): their options and output
+- the programs (`jdom_dump`, `jstrm_cli`, and the examples): their names,
+  options and output
 - performance, memory use, and the number and size of allocations
 - the build: CMake options, Makefile targets, and the supported compilers
 

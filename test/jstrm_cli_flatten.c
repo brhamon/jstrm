@@ -10,8 +10,8 @@
 #include <string.h>
 #include <time.h>
 
-#include "compatibility.h"
-#include "jstrm.h"
+#include "../compatibility.h"
+#include "../jstrm.h"
 
 struct heap_string {
     size_t sz;
