@@ -19,4 +19,14 @@
 #define JSTRM_UNUSED
 #endif
 
+/*
+ * JSTRM_CAST(type, expr) converts expr to type: static_cast in C++, so the
+ * public headers stay clean with -Wold-style-cast, and a plain cast in C.
+ */
+#ifdef __cplusplus
+#define JSTRM_CAST(type, expr) static_cast<type>(expr)
+#else
+#define JSTRM_CAST(type, expr) ((type)(expr))
+#endif
+
 #endif

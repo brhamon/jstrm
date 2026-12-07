@@ -12,6 +12,22 @@ change is listed here.
 - **Programs renamed:** `main` is now `jstrm_cli`, a test tool built from
   `test/` (JSONTestSuite runs it), and `example` is now `examples/saxout`.
 
+### Added
+
+- **Examples:** `examples/ghruns.c` (jstrm) and `examples/ghruns_jdom.c`
+  (jdom) filter the output of `gh run list --json ...`.
+
+### Fixed
+
+- **The public headers compile cleanly with strict warnings.** Including
+  `jdom.h` failed with `-Wconversion -Werror` (gcc and clang), from a
+  `ptrdiff_t` to `size_t` conversion in an inline function of `vector.h`, and
+  C++ with `-Wold-style-cast` warned about a cast there. `compatibility.h`
+  gains `JSTRM_CAST`, which is `static_cast` in C++. `api_test` and
+  `cxx_test` now build with `-Wconversion`, `-Wsign-conversion`,
+  `-Wshadow`, `-Wcast-qual` and `-Wpedantic` (C++ also `-Wold-style-cast`
+  and `-Wzero-as-null-pointer-constant`), so CI catches a regression.
+
 ## 0.3.0 - 2026-12-06
 
 Toward 1.0.0: Windows support, the groundwork for a stable ABI, and an API

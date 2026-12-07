@@ -334,8 +334,8 @@ static inline Type *Name ## _vector_at(Name ## _vector *self, size_t pos) { \
     return self->data + pos; \
 } \
 static inline size_t Name ## _vector_pos(Name ## _vector *self, Type *iter) { \
-    assert(self->data <= iter && (size_t)(iter - self->data) <= self->size); \
-    return iter - self->data; \
+    assert(self->data <= iter && iter <= self->data + self->size); \
+    return JSTRM_CAST(size_t, iter - self->data); \
 } \
 static inline Type Name ## _vector_get(Name ## _vector *self, size_t pos) { \
     Type r; \
@@ -592,7 +592,7 @@ void Name ## _vector_insert_iter(Name ## _vector *self, size_t pos, \
     if (last <= first) { \
         return; \
     } \
-    size_t count = last - first; \
+    size_t count = (size_t)(last - first); \
     Name ## _vector_resize_nostructor(self, sz + count); \
     Type *iter = self->data + pos; \
     Type *end = self->data + pos + count; \

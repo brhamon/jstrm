@@ -77,7 +77,7 @@ These can change in any release:
   aren't installed
 - in `vector.h` and `compatibility.h`, everything except what
   `jdom_doc_ptr_vector` needs. These headers are installed only because
-  `jdom_vectors.h` uses them. `JSTRM_UNUSED` and the `DECLARE_VECTOR*` and
+  `jdom_vectors.h` uses them. `JSTRM_UNUSED`, `JSTRM_CAST` and the `DECLARE_VECTOR*` and
   `DEFINE_VECTOR*` macros aren't meant for programs to use.
 - the programs (`jdom_dump`, `jstrm_cli`, and the examples): their names,
   options and output
