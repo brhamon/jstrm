@@ -947,33 +947,44 @@ struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags, struct 
 
 struct parse_all {
     struct jdom_parser_impl *p;
-    jdom_doc_ptr_vector *docs;
+    jdom_doc_ptr_vector docs;
 };
 
 static bool keep_all(void *cargo, const struct jdom_doc *doc)
 {
     struct parse_all *pa = cargo;
     struct jdom_doc *owned = (struct jdom_doc *)doc; /* take mode: owned */
-    size_t n = jdom_doc_ptr_vector_size(pa->docs);
-    if (!jdom_doc_ptr_vector_try_reserve(pa->docs, n + 1)) {
+    size_t n = jdom_doc_ptr_vector_size(&pa->docs);
+    if (!jdom_doc_ptr_vector_try_reserve(&pa->docs, n + 1)) {
         jdom_doc_free(owned);
         return out_of_memory(pa->p);
     }
-    jdom_doc_ptr_vector_push_back(pa->docs, owned);
+    jdom_doc_ptr_vector_push_back(&pa->docs, owned);
     return true;
 }
 
-bool jdom_parse_all(const char *json, size_t sz, unsigned flags, jdom_doc_ptr_vector *docs,
-                    struct jdom_error *err)
+bool jdom_parse_all(const char *json, size_t sz, unsigned flags, struct jdom_doc ***docs,
+                    size_t *count, struct jdom_error *err)
 {
     struct jdom_parser pub;
     struct jdom_parser_impl *p = jdom_parser_impl(&pub);
-    struct parse_all pa = {p, docs};
+    struct parse_all pa;
+    pa.p = p;
+    jdom_doc_ptr_vector_init(&pa.docs);
     jdom_parser_init(&pub, flags | JSTRM_MULTI_VALUE, keep_all, &pa);
     p->take = true;
     jdom_parser_update(&pub, json, sz);
     bool ok = jdom_parser_finish(&pub);
     copy_error(err, &p->error);
+    /* The caller takes the vector's storage and frees it with jdom_free;
+     * both allocate and free with JDOM_MALLOC and JDOM_FREE. */
+    *count = jdom_doc_ptr_vector_size(&pa.docs);
+    if (*count == 0) {
+        *docs = NULL;
+        jdom_doc_ptr_vector_fini(&pa.docs);
+    } else {
+        *docs = jdom_doc_ptr_vector_begin(&pa.docs);
+    }
     return ok;
 }
 

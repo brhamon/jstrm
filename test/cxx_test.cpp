@@ -44,14 +44,14 @@ int main()
     CHECK(jdom_parser_update(&p, "[1] {}", 6));
     CHECK(jdom_parser_finish(&p) && docs == 2);
 
-    jdom_doc_ptr_vector all;
-    jdom_doc_ptr_vector_init(&all);
-    CHECK(jdom_parse_all("1 \"a\"", 5, 0, &all, nullptr));
-    CHECK(jdom_doc_ptr_vector_size(&all) == 2);
-    for (size_t i = 0; i < jdom_doc_ptr_vector_size(&all); ++i) {
-        jdom_doc_free(jdom_doc_ptr_vector_begin(&all)[i]);
+    struct jdom_doc **all = nullptr;
+    size_t nall = 0;
+    CHECK(jdom_parse_all("1 \"a\"", 5, 0, &all, &nall, nullptr));
+    CHECK(nall == 2);
+    for (size_t i = 0; i < nall; ++i) {
+        jdom_doc_free(all[i]);
     }
-    jdom_doc_ptr_vector_fini(&all);
+    jdom_free(all);
 
     struct jdom_doc *doc = jdom_parse("{\"k\":[true]}", 12, 0, nullptr);
     char *out = jdom_write_string(jdom_root(doc), 0, nullptr);

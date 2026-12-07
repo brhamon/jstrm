@@ -3,10 +3,10 @@
 #
 # CMake build for jstrm and jdom (the Makefile remains, for development).
 #
-#   cmake -S . -B build [-DBUILD_SHARED_LIBS=ON] [-DCMAKE_BUILD_TYPE=Release]
-#   cmake --build build
-#   ctest --test-dir build
-#   cmake --install build [--prefix /usr/local]
+#   cmake -S . -B out/build/default [-DBUILD_SHARED_LIBS=ON] [-DCMAKE_BUILD_TYPE=Release]
+#   cmake --build out/build/default
+#   ctest --test-dir out/build/default
+#   cmake --install out/build/default [--prefix /usr/local]
 #
 # Installs libjstrm and libjdom, their headers (in include/jstrm), CMake
 # package files (find_package(jstrm): targets jstrm::jstrm and jstrm::jdom),
@@ -91,8 +91,8 @@ function(jstrm_warnings target)
     endif()
 endfunction()
 
-set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_export.h vector.h compatibility.h)
-set(JDOM_PUBLIC_HEADERS jdom.h jdom_vectors.h)
+set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_export.h)
+set(JDOM_PUBLIC_HEADERS jdom.h)
 
 # ------------------------------------------------------------------ libraries
 
@@ -129,25 +129,34 @@ target_link_libraries(jdom PUBLIC jstrm)
 # --------------------------------------------------------------- programs
 
 if(JSTRM_BUILD_TOOLS)
-    add_executable(jdom_dump jdom_dump.c)
+    add_executable(jdom_dump tools/jdom_dump.c)
     target_link_libraries(jdom_dump PRIVATE jdom)
-    add_executable(jstrm_main main.c minimal.c flatten.c)
-    set_target_properties(jstrm_main PROPERTIES OUTPUT_NAME main)
-    target_link_libraries(jstrm_main PRIVATE jstrm)
-    add_executable(jstrm_example example.c)
-    set_target_properties(jstrm_example PROPERTIES OUTPUT_NAME example)
-    target_link_libraries(jstrm_example PRIVATE jstrm)
-    foreach(prog jdom_dump jstrm_main jstrm_example)
-        target_compile_definitions(${prog} PRIVATE _GNU_SOURCE) # open, read (prog_util.h)
+    # a jstrm client that echoes its input (JSONTestSuite runs it; see test/jsonts.sh)
+    add_executable(jstrm_cli test/jstrm_cli.c test/jstrm_cli_minimal.c test/jstrm_cli_flatten.c)
+    target_link_libraries(jstrm_cli PRIVATE jstrm)
+    # examples/: programs that show how to use the libraries
+    add_executable(saxout examples/saxout.c)
+    target_link_libraries(saxout PRIVATE jstrm)
+    foreach(prog ghruns echo)
+        add_executable(${prog}_jstrm examples/${prog}_jstrm.c)
+        target_link_libraries(${prog}_jstrm PRIVATE jstrm)
+        add_executable(${prog}_jdom examples/${prog}_jdom.c)
+        target_link_libraries(${prog}_jdom PRIVATE jdom)
+    endforeach()
+    foreach(prog jdom_dump jstrm_cli saxout ghruns_jstrm ghruns_jdom echo_jstrm echo_jdom)
+        target_compile_definitions(${prog} PRIVATE _GNU_SOURCE) # open, read (tools/prog_util.h)
         jstrm_warnings(${prog})
         if(MSVC)
             # strerror, _open: the suggested *_s replacements aren't portable C
             target_compile_definitions(${prog} PRIVATE _CRT_SECURE_NO_WARNINGS)
-            # unreferenced parameters: the callbacks mark theirs JSTRM_UNUSED, which
-            # MSVC can't express; gcc and clang still check them
-            target_compile_options(${prog} PRIVATE /wd4100)
         endif()
     endforeach()
+    if(MSVC)
+        # unreferenced parameters: jstrm_cli marks its JSTRM_UNUSED, which MSVC
+        # can't express; gcc and clang still check them. The other programs use
+        # (void) instead, so MSVC checks them too.
+        target_compile_options(jstrm_cli PRIVATE /wd4100)
+    endif()
 endif()
 
 # ------------------------------------------------------------------ tests
@@ -173,9 +182,14 @@ if(JSTRM_BUILD_TESTS)
     set(_test_alloc JSTRM_MALLOC=test_malloc JSTRM_REALLOC=test_realloc JSTRM_FREE=test_free)
     add_executable(jstrm_test test/jstrm_test.c jstrm.c jstrm_vectors.c)
     add_executable(jdom_test test/jdom_test.c jdom.c jdom_vectors.c jstrm.c jstrm_vectors.c)
-    foreach(t jstrm_test jdom_test)
+    # the vector.h container macros, through int_vector (the default allocator)
+    add_executable(int_vector_test test/int_vector_test.c jstrm_vectors.c)
+    foreach(t jstrm_test jdom_test int_vector_test)
         target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-        target_compile_definitions(${t} PRIVATE _GNU_SOURCE JSTRM_STATIC ${_test_alloc})
+        target_compile_definitions(${t} PRIVATE _GNU_SOURCE JSTRM_STATIC)
+        if(NOT t STREQUAL "int_vector_test")
+            target_compile_definitions(${t} PRIVATE ${_test_alloc})
+        endif()
         if(MSVC)
             # getenv, strcat, fopen: the suggested *_s replacements aren't portable C
             target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -200,6 +214,13 @@ if(JSTRM_BUILD_TESTS)
     add_executable(api_test test/api_test.c)
     target_link_libraries(api_test PRIVATE jdom)
     jstrm_warnings(api_test)
+    # the installed headers must compile cleanly in programs with strict
+    # warnings; api_test and cxx_test include only those headers
+    set(_jstrm_strict_c -Wconversion -Wsign-conversion -Wshadow -Wcast-qual -Wpedantic)
+    set(_jstrm_strict_cxx ${_jstrm_strict_c} -Wold-style-cast -Wzero-as-null-pointer-constant)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+        target_compile_options(api_test PRIVATE ${_jstrm_strict_c})
+    endif()
     add_test(NAME api_test COMMAND api_test)
     # the headers work from C++ and link against the C libraries (extern "C")
     include(CheckLanguage)
@@ -210,6 +231,9 @@ if(JSTRM_BUILD_TESTS)
         set_target_properties(cxx_test PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS OFF)
         target_link_libraries(cxx_test PRIVATE jdom)
         jstrm_warnings(cxx_test)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+            target_compile_options(cxx_test PRIVATE ${_jstrm_strict_cxx})
+        endif()
         add_test(NAME cxx_test COMMAND cxx_test)
     endif()
     if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE AND CMAKE_NM)
@@ -218,6 +242,40 @@ if(JSTRM_BUILD_TESTS)
                  COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM}
                          -DLIBS=$<TARGET_FILE:jstrm>$<SEMICOLON>$<TARGET_FILE:jdom>
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_exports.cmake)
+    endif()
+    if(TARGET ghruns_jstrm)
+        # the examples still work: each ghruns filters the sample, and rejects input
+        # that isn't JSON
+        foreach(prog ghruns_jstrm ghruns_jdom)
+            add_test(NAME example_${prog}
+                     COMMAND ${prog} head_branch=main event=push ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json)
+            set_tests_properties(example_${prog} PROPERTIES PASS_REGULAR_EXPRESSION "2 of 8 runs shown")
+            add_test(NAME example_${prog}_bad_input
+                     COMMAND ${prog} ${CMAKE_CURRENT_SOURCE_DIR}/examples/${prog}.c)
+            set_tests_properties(example_${prog}_bad_input PROPERTIES WILL_FAIL TRUE)
+        endforeach()
+        # the jstrm and jdom versions print the same thing
+        add_test(NAME example_ghruns_same_output
+                 COMMAND ${CMAKE_COMMAND} -DA=$<TARGET_FILE:ghruns_jstrm> -DB=$<TARGET_FILE:ghruns_jdom>
+                         -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test/same_output.cmake)
+        # each echo writes the sample compactly, writes its output again unchanged,
+        # and rejects input that isn't JSON
+        foreach(prog echo_jstrm echo_jdom)
+            add_test(NAME example_${prog}
+                     COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:${prog}>
+                             -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.json
+                             -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.expected
+                             -P ${CMAKE_CURRENT_SOURCE_DIR}/test/expect_output.cmake)
+            add_test(NAME example_${prog}_again
+                     COMMAND ${CMAKE_COMMAND} -DPROG=$<TARGET_FILE:${prog}>
+                             -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.expected
+                             -DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/examples/echo.expected
+                             -P ${CMAKE_CURRENT_SOURCE_DIR}/test/expect_output.cmake)
+            add_test(NAME example_${prog}_bad_input
+                     COMMAND ${prog} ${CMAKE_CURRENT_SOURCE_DIR}/examples/${prog}.c)
+            set_tests_properties(example_${prog}_bad_input PROPERTIES WILL_FAIL TRUE)
+        endforeach()
     endif()
     if(TARGET jdom_dump AND NOT CMAKE_VERSION VERSION_LESS 3.18)
         # the installed tool works end to end, byte for byte (needs CMake 3.18)

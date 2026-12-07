@@ -547,5 +547,5 @@ int main(int argc, char *argv[])
 }
 ```
 
-`example.c` shows a callback for every event; `minimal.c` reconstructs the
-input from the callbacks.
+`examples/saxout.c` shows a callback for every event; `test/jstrm_cli_minimal.c`
+reconstructs the input from the callbacks.

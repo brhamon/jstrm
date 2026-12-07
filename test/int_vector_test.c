@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <assert.h>
 #include <stdio.h>
-#include "jstrm_vectors.h"
+#include "../jstrm_vectors.h"
 
 #define NELTS(x) (sizeof(x)/sizeof(x[0]))
 
@@ -197,8 +197,9 @@ void test_int_vector(void)
     int_vector_fini(&a);
 }
 
-int main() {
+int main(void) {
     test_int_vector();
     printf("Tests: passed %d, failed %d, skipped %d\n", tests_passed, tests_failed,
             tests_executed - tests_passed - tests_failed);
+    return tests_failed == 0 ? 0 : 1;
 }

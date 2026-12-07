@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "jstrm.h"
-#include "prog_util.h"
+#include "../jstrm.h"
+#include "../tools/prog_util.h"
 
 static bool progress_counter = false;
 static bool verbose = false;

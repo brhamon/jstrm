@@ -1,0 +1,8 @@
+{ "name": "echo", "tags": [ "json", "c11" ],
+  "escapes": "tab\there \"quoted\" back\\slash \/ é 😀 nul\u0000end",
+  "numbers": [ 0, -7, 18446744073709551615, -9223372036854775808,
+               2.50, 1.0, 1E3, -0.000125, 6.02214076e23 ],
+  "nested": [ [ [ ] ], { }, { "a": { "b": null } } ],
+  "flags": [ true, false ] }
+[ 1, 2, 3 ]
+"just a string"

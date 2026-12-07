@@ -460,22 +460,20 @@ static bool dedup_equal(const struct jdom_value *a, const struct jdom_value *b, 
     return k == b->len;
 }
 
-static void free_docs(jdom_doc_ptr_vector *v)
+/* free what jdom_parse_all returned: each document, then the array */
+static void free_docs(struct jdom_doc **docs, size_t n)
 {
-    for (size_t i = 0; i < jdom_doc_ptr_vector_size(v); ++i) jdom_doc_free(jdom_doc_ptr_vector_begin(v)[i]);
-    jdom_doc_ptr_vector_fini(v);
+    for (size_t i = 0; i < n; ++i) jdom_doc_free(docs[i]);
+    jdom_free(docs);
 }
 
 static void check_policy(unsigned flags, unsigned policy, const uint8_t *text, size_t sz)
 {
-    jdom_doc_ptr_vector all, pol;
-    jdom_doc_ptr_vector_init(&all);
-    jdom_doc_ptr_vector_init(&pol);
+    struct jdom_doc **a, **p;
+    size_t na, np;
     struct jdom_error ea, ep;
-    bool oka = jdom_parse_all((const char *)text, sz, flags, &all, &ea);
-    bool okp = jdom_parse_all((const char *)text, sz, flags | policy, &pol, &ep);
-    size_t na = jdom_doc_ptr_vector_size(&all), np = jdom_doc_ptr_vector_size(&pol);
-    struct jdom_doc **a = jdom_doc_ptr_vector_begin(&all), **p = jdom_doc_ptr_vector_begin(&pol);
+    bool oka = jdom_parse_all((const char *)text, sz, flags, &a, &na, &ea);
+    bool okp = jdom_parse_all((const char *)text, sz, flags | policy, &p, &np, &ep);
     if (policy & JDOM_DUP_ERROR) {
         size_t first_dup = na;
         for (size_t i = 0; i < na && first_dup == na; ++i) if (has_dup(jdom_root(a[i]))) first_dup = i;
@@ -504,8 +502,8 @@ static void check_policy(unsigned flags, unsigned policy, const uint8_t *text, s
                   "dedup policy kept the wrong members");
         }
     }
-    free_docs(&all);
-    free_docs(&pol);
+    free_docs(a, na);
+    free_docs(p, np);
 }
 
 /* ----------------------------------------------------------------- driver */
@@ -567,19 +565,19 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
     /* 4: allocation failure */
     if (config & 128) {
-        jdom_doc_ptr_vector docs;
-        jdom_doc_ptr_vector_init(&docs);
+        struct jdom_doc **docs;
+        size_t ndocs;
         struct jdom_error err;
         alloc_count = 0;
         alloc_fail_at = number + 1;
         alloc_failed = false;
-        bool ok = jdom_parse_all((const char *)text, sz, flags | policy, &docs, &err);
+        bool ok = jdom_parse_all((const char *)text, sz, flags | policy, &docs, &ndocs, &err);
         if (alloc_failed) {
             CHECK(!ok && err.code == jstrm_err_nomem, "allocation failure not reported as nomem");
         }
         /* clone and write may fail, but cleanly */
-        if (jdom_doc_ptr_vector_size(&docs) > 0) {
-            const struct jdom_value *root = jdom_root(jdom_doc_ptr_vector_begin(&docs)[0]);
+        if (ndocs > 0) {
+            const struct jdom_value *root = jdom_root(docs[0]);
             alloc_count = 0;
             alloc_fail_at = (number & 7) + 1;
             struct jdom_doc *c = jdom_clone(root, clone_depth);
@@ -588,7 +586,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             jdom_doc_free(c);
         }
         alloc_fail_at = 0;
-        free_docs(&docs);
+        free_docs(docs, ndocs);
     }
     return 0;
 }

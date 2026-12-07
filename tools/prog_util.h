@@ -5,8 +5,8 @@
 #define PROG_UTIL_H_
 
 /*
- * Helpers for the command-line programs (jdom_dump, main, example), so they
- * build the same way on POSIX systems and on Windows. Not part of the
+ * Helpers for the command-line programs (jdom_dump, and test/jstrm_cli), so
+ * they build the same way on POSIX systems and on Windows. Not part of the
  * libraries, and not installed.
  */
 #include <limits.h>

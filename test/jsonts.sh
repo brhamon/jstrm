@@ -13,7 +13,7 @@
 # notes/JSONTestSuite.results.txt.
 #
 # Usage: test/jsonts.sh JSONTestSuite_DIR [parser options...]
-#   PARSER (default ./main) is the parser client; options such as "-b 1" are
+#   PARSER (default out/make/debug/jstrm_cli) is the parser client; options such as "-b 1" are
 #   passed to it before the file name. The exit status is 1 if any y_ or n_
 #   test failed or anything crashed or timed out.
 #
@@ -25,7 +25,7 @@ if [ $# -lt 1 ] || [ ! -d "$1/test_parsing" ]; then
 fi
 dir="$1/test_parsing"
 shift
-parser="${PARSER:-./main}"
+parser="${PARSER:-out/make/debug/jstrm_cli}"
 
 # With a sanitizer build, make memory errors exit 99 so they count as CRASH
 # rather than looking like an ordinary rejection (exit 1).

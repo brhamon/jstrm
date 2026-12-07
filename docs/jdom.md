@@ -103,39 +103,29 @@ if (doc == NULL) {
 
 ```c
 bool jdom_parse_all(const char *json, size_t sz, unsigned flags,
-                    jdom_doc_ptr_vector *docs, struct jdom_error *err);
+                    struct jdom_doc ***docs, size_t *count,
+                    struct jdom_error *err);
 ```
 
-Parses a buffer of any number of documents (`JSTRM_MULTI_VALUE` is implied)
-and appends an owned document for each to `*docs`. Returns `true` on success.
-On failure it returns `false` and fills in `*err`; the documents completed
-before the error are still appended. Either way, the caller frees every
-document and the vector.
-
-`jdom_doc_ptr_vector` is a growable array of `struct jdom_doc *` (see
-`vector.h`). The functions you need are:
-
-| Function | Purpose |
-|---|---|
-| `jdom_doc_ptr_vector_init(&v)` | initialize an empty vector |
-| `jdom_doc_ptr_vector_size(&v)` | number of elements |
-| `jdom_doc_ptr_vector_get(&v, i)` | element `i` |
-| `jdom_doc_ptr_vector_begin(&v)` | pointer to the first element |
-| `jdom_doc_ptr_vector_fini(&v)` | free the vector's storage (not the documents) |
+Parses a buffer of any number of documents (`JSTRM_MULTI_VALUE` is implied).
+Sets `*docs` to a new array of `*count` owned documents, in input order, or
+to `NULL` when there are none. Returns `true` on success. On failure it
+returns `false` and fills in `*err`, and the array holds the documents
+completed before the error. Either way, the caller frees each document with
+`jdom_doc_free` and then the array with `jdom_free`.
 
 ```c
-jdom_doc_ptr_vector docs;
-jdom_doc_ptr_vector_init(&docs);
+struct jdom_doc **docs;
+size_t n;
 struct jdom_error err;
-if (!jdom_parse_all(text, len, JSTRM_JSONL, &docs, &err)) {
+if (!jdom_parse_all(text, len, JSTRM_JSONL, &docs, &n, &err)) {
     fprintf(stderr, "error: %s\n", err.message);
 }
-for (size_t i = 0; i < jdom_doc_ptr_vector_size(&docs); ++i) {
-    struct jdom_doc *d = jdom_doc_ptr_vector_get(&docs, i);
-    use(jdom_root(d));
-    jdom_doc_free(d);
+for (size_t i = 0; i < n; ++i) {
+    use(jdom_root(docs[i]));
+    jdom_doc_free(docs[i]);
 }
-jdom_doc_ptr_vector_fini(&docs);
+jdom_free(docs);
 ```
 
 ## Parsing a stream

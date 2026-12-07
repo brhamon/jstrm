@@ -200,19 +200,19 @@ static void jdom_api(void)
         jdom_doc_free(doc);
     }
 
-    /* jdom_parse_all and its vector, as documented in docs/jdom.md */
+    /* jdom_parse_all and its array, as documented in docs/jdom.md */
     const char *lines = "{\"a\":1}\n[2,3]\n\"four\"\n";
-    jdom_doc_ptr_vector docs;
-    jdom_doc_ptr_vector_init(&docs);
-    CHECK(jdom_parse_all(lines, strlen(lines), JSTRM_JSONL, &docs, &err));
-    CHECK(jdom_doc_ptr_vector_size(&docs) == 3);
-    CHECK(jdom_doc_ptr_vector_begin(&docs) != NULL);
-    for (size_t k = 0; k < jdom_doc_ptr_vector_size(&docs); ++k) {
-        struct jdom_doc *d = jdom_doc_ptr_vector_get(&docs, k);
-        CHECK(jdom_doc_index(d) == k);
-        jdom_doc_free(d);
+    struct jdom_doc **docs = NULL;
+    size_t ndocs = 0;
+    CHECK(jdom_parse_all(lines, strlen(lines), JSTRM_JSONL, &docs, &ndocs, &err));
+    CHECK(ndocs == 3 && docs != NULL);
+    for (size_t k = 0; k < ndocs; ++k) {
+        CHECK(jdom_doc_index(docs[k]) == k);
+        jdom_doc_free(docs[k]);
     }
-    jdom_doc_ptr_vector_fini(&docs);
+    jdom_free(docs);
+    /* no documents: a NULL array */
+    CHECK(jdom_parse_all(" ", 1, 0, &docs, &ndocs, &err) && docs == NULL && ndocs == 0);
 
     /* build a document */
     struct jdom_doc *built = jdom_doc_new(0);

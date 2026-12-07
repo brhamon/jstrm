@@ -5,6 +5,47 @@ All notable changes to jstrm and jdom. They share one version number;
 Before 1.0, any release may break the API or the ABI, and each breaking
 change is listed here.
 
+## Unreleased
+
+### Breaking changes
+
+- **`jdom_parse_all` returns a plain array:**
+  `bool jdom_parse_all(const char *json, size_t sz, unsigned flags, struct jdom_doc ***docs, size_t *count, struct jdom_error *err)`.
+  `*docs` is set to a new array of `*count` owned documents (`NULL` when
+  there are none), including on failure, when it holds the documents
+  completed before the error. Free each document with `jdom_doc_free`, then
+  the array with `jdom_free`. It used to append to a `jdom_doc_ptr_vector`.
+- **Headers.** `vector.h`, `compatibility.h` and `jdom_vectors.h` are no
+  longer installed; the installed headers are `jstrm.h`, `jstrm_export.h`
+  and `jdom.h`. `jdom_doc_ptr_vector` and `JSTRM_UNUSED` are gone from the
+  public API.
+- **Exported symbols.** The `jdom_doc_ptr_vector_*` functions are no longer
+  exported; the shared libraries export only the documented API.
+
+### Changed
+
+- **Programs renamed:** `main` is now `jstrm_cli`, a test tool built from
+  `test/` (JSONTestSuite runs it), and `example` is now `examples/saxout`.
+- `examples/saxout.c` no longer uses `JSTRM_UNUSED`, so it builds with only
+  the installed headers.
+
+### Added
+
+- **Examples:** `examples/ghruns_jstrm.c` and `examples/ghruns_jdom.c`
+  filter the output of `gh run list --json ...`; `examples/echo_jstrm.c`
+  and `examples/echo_jdom.c` read JSON and write it back out compactly.
+  Each pair does the same job, once with jstrm and once with jdom.
+
+### Fixed
+
+- **The public headers compile cleanly with strict warnings.** Including
+  `jdom.h` failed with `-Wconversion -Werror` (gcc and clang), from a
+  `ptrdiff_t` to `size_t` conversion in an inline function of `vector.h`, and
+  C++ with `-Wold-style-cast` warned about a cast there. `vector.h` is no
+  longer public (see above). `api_test` and `cxx_test` now build with `-Wconversion`, `-Wsign-conversion`,
+  `-Wshadow`, `-Wcast-qual` and `-Wpedantic` (C++ also `-Wold-style-cast`
+  and `-Wzero-as-null-pointer-constant`), so CI catches a regression.
+
 ## 0.3.0 - 2026-12-06
 
 Toward 1.0.0: Windows support, the groundwork for a stable ABI, and an API

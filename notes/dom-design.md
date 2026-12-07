@@ -306,18 +306,18 @@ Built on the parser, for when the input is in hand and owning every document
 is fine:
 
 ```c
-DECLARE_VECTOR(jdom_doc_ptr, struct jdom_doc *)   /* in jdom_vectors.h */
-
 /* Parse a buffer holding exactly one document (multi-value and JSON Lines
  * flags are rejected). Returns an owned document, or NULL with *err set
  * (err may be NULL). */
 struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags,
                             struct jdom_error *err);
 
-/* Parse a buffer of any number of documents (implies JSTRM_MULTI_VALUE),
- * appending an owned document for each to *docs. */
+/* Parse a buffer of any number of documents (implies JSTRM_MULTI_VALUE).
+ * *docs is set to a new array of *count owned documents (NULL when there
+ * are none); the caller frees each, then the array with jdom_free. */
 bool jdom_parse_all(const char *json, size_t sz, unsigned flags,
-                    jdom_doc_ptr_vector *docs, struct jdom_error *err);
+                    struct jdom_doc ***docs, size_t *count,
+                    struct jdom_error *err);
 
 void jdom_doc_free(struct jdom_doc *doc);   /* owned documents only */
 ```
@@ -756,9 +756,9 @@ the borrowed documents it delivers, belong to one thread.
 
 - `jdom.h`, `jdom.c`: the library. The arena and builder are internal to
   jdom.c.
-- `jdom_vectors.{h,c}`: vector.h instantiations for the builder's scratch
-  stacks and `jdom_doc_ptr_vector`. Since 1.0 the header declares only the
-  public `jdom_doc_ptr_vector`.
+- `jdom_vectors.c`: vector.h instantiations for the builder's scratch
+  stacks and the array `jdom_parse_all` collects. They're declared in
+  `jdom_impl.h`; no vector is public.
 - `jdom_impl.h` (private, not installed): `struct jdom_doc`, the contents of
   the fixed-size `struct jdom_parser` and `struct jdom_writer`, and the
   builder's vectors. `jstrm_impl.h` does the same for `struct jstrm`.

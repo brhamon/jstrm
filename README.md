@@ -1,5 +1,7 @@
 # jstrm and jdom
 
+[![CI](https://github.com/brhamon/jstrm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/brhamon/jstrm/actions/workflows/ci.yml)
+
 Two small C11 libraries for JSON:
 
 - **jstrm** is a streaming, SAX-style parser. You feed it input in pieces of
@@ -23,7 +25,7 @@ NaN/Infinity, and the rest of JSON5.
 | [docs/compatibility.md](docs/compatibility.md) | what the version number promises: API and ABI stability from 1.0 |
 | [CHANGELOG.md](CHANGELOG.md) | changes in each release, including every breaking change |
 | [notes/dom-design.md](notes/dom-design.md) | jdom's design and the reasons behind it |
-| [state.dot](state.dot) | jstrm's state machine; `make dots` renders it as `state.dot.png` and `state.dot.pdf` (needs Graphviz) |
+| [state.dot](state.dot) | jstrm's state machine; `make dots` renders it as `out/state.dot.png` and `out/state.dot.pdf` (needs Graphviz) |
 
 ## Features
 
@@ -59,18 +61,22 @@ otherwise with `strtod` (see
 [Numbers and locales](docs/jstrm.md#numbers-and-locales)).
 
 ```sh
-make                 # libjstrm.a, libjdom.a, and the demo programs (debug build)
+make                 # libjstrm.a, libjdom.a, and the programs (debug build)
 make BUILD=release   # the same, with -O3 -DNDEBUG
 make test            # unit tests for both libraries, with sanitizers
 ```
 
+Everything built goes under `out/`: the Makefile's builds in `out/make/debug`
+and `out/make/release` (so `out/make/debug/jdom_dump`), CMake's in
+`out/build`. `make clean` removes `out/make`.
+
 ### CMake
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # add -DBUILD_SHARED_LIBS=ON for shared libraries
-cmake --build build
-ctest --test-dir build
-cmake --install build --prefix /usr/local
+cmake -S . -B out/build/default -DCMAKE_BUILD_TYPE=Release   # add -DBUILD_SHARED_LIBS=ON for shared libraries
+cmake --build out/build/default
+ctest --test-dir out/build/default
+cmake --install out/build/default --prefix /usr/local
 ```
 
 | Option | Default | Effect |
@@ -162,12 +168,12 @@ ctest --preset x64-release
 cmake --install out/build/x64-release --prefix C:/libs/jstrm
 ```
 
-Without presets, `cmake -S . -B build -G Ninja` and the commands in
+Without presets, `cmake -S . -B out/build/default -G Ninja` and the commands in
 [CMake](#cmake) work too. So does the Visual Studio generator, with a CMake
 new enough to know Visual Studio 2026 (the copy that comes with Visual
-Studio is): `cmake -S . -B build -G "Visual Studio 18 2026"`, then
-`cmake --build build --config Release` and
-`ctest --test-dir build -C Release`. If a separately installed CMake comes
+Studio is): `cmake -S . -B out/build/default -G "Visual Studio 18 2026"`, then
+`cmake --build out/build/default --config Release` and
+`ctest --test-dir out/build/default -C Release`. If a separately installed CMake comes
 first on your `PATH`, the developer shell runs that one instead.
 
 **Static libraries or DLLs.** The libraries are static unless
@@ -186,7 +192,7 @@ DLLs needs them at run time, in its own directory or on `PATH`.
 `cxx_test` ctest checks this when a C++ compiler is available).
 
 **Freeing memory.** Release what the libraries return with their functions:
-`jdom_free` for `jdom_write_string`, `jstrm_free` for
+`jdom_free` for `jdom_write_string` and the array from `jdom_parse_all`, `jstrm_free` for
 `jstrm_utf8_to_json_string`, and `jdom_doc_free` for documents. Don't use
 `free`: a DLL and the program using it can each have their own C runtime (a
 Debug program with a Release DLL, for example), and memory allocated by one
@@ -338,8 +344,12 @@ The full descriptions are in [docs/jstrm.md](docs/jstrm.md#flags) and
 | Program | Purpose |
 |---|---|
 | `jdom_dump` | parse with jdom and write each document back out, compact or pretty |
-| `main` | parse with jstrm and echo the input (`-s minimal`), or run the `flatten` demo |
-| `example` | print every jstrm callback as it happens |
+| `jstrm_cli` | test tool: parse with jstrm and echo the input (`-s minimal`), or run the `flatten` demo; JSONTestSuite runs it |
+| `saxout` | example: print every jstrm callback as it happens |
+| `echo_jstrm` | example: read any number of JSON values with jstrm and write each back out compactly, one per line (`-d DEPTH` raises the nesting limit) |
+| `echo_jdom` | example: the same with jdom: the streaming parser hands each document to a callback, which writes it with `jdom_write` |
+| `ghruns_jstrm` | example: collect each object of `gh run list --json ...` output into a struct, tracking nesting in the parser's context, and print the runs that match `FIELD=VALUE` filters |
+| `ghruns_jdom` | example: the same with jdom: parse the whole input into a document, walk the array of runs, and print the matching ones |
 
 ```
 jdom_dump [-p] [-i indent] [-a] [-w option,...] [-q] [-b bufsize] [-x flag,...]
@@ -354,7 +364,7 @@ jdom_dump [-p] [-i indent] [-a] [-w option,...] [-q] [-b bufsize] [-x flag,...]
         nan-inf, json5-syntax, strict-unicode, jsonc, json5, dup-keep-last,
         dup-keep-first, dup-last-wins, dup-first-wins, dup-error
 
-main [-s minimal|flatten] [-b bufsize] [-x flag,...] [-p] [-v] [-P] FILE...|-
+jstrm_cli [-s minimal|flatten] [-b bufsize] [-x flag,...] [-p] [-v] [-P] FILE...|-
     -p  pretty-print            -v  print callback counts
     -P  show progress           -x  the jstrm flags above
 ```
@@ -362,10 +372,11 @@ main [-s minimal|flatten] [-b bufsize] [-x flag,...] [-p] [-v] [-P] FILE...|-
 See [docs/jdom_dump.md](docs/jdom_dump.md) for more about `jdom_dump`. Both exit
 with 0 if the input parsed and 1 if it didn't. `jdom_dump` exits
 with 2 for a usage error. Options come before file names. The examples use a
-POSIX shell; on Windows, see [Shells](#windows).
+POSIX shell, with `jdom_dump` on the `PATH` (installed, or run it from
+`out/make/debug/`); on Windows, see [Shells](#windows).
 
 ```sh
-$ echo '{"a":[1,2.50,"x"]}' | ./jdom_dump -p
+$ echo '{"a":[1,2.50,"x"]}' | jdom_dump -p
 {
   "a": [
     1,
@@ -373,7 +384,7 @@ $ echo '{"a":[1,2.50,"x"]}' | ./jdom_dump -p
     "x"
   ]
 }
-$ printf '{"ok":1}\n{"bad":}\n[2]\n' | ./jdom_dump -x recover
+$ printf '{"ok":1}\n{"bad":}\n[2]\n' | jdom_dump -x recover
 {"ok":1}
 [2]
 1 lines skipped
@@ -383,13 +394,12 @@ $ printf '{"ok":1}\n{"bad":}\n[2]\n' | ./jdom_dump -x recover
 
 | Command | What it runs |
 |---|---|
-| `make test` | `jstrm_test` and `jdom_test`, with ASan and UBSan; both also accept JSON files to check (`y_*` must parse, `n_*` must fail) |
+| `make test` | `int_vector_test` (the `vector.h` containers), `jstrm_test` and `jdom_test`, with ASan and UBSan, and runs of the `ghruns_*` and `echo_*` examples; both also accept JSON files to check (`y_*` must parse, `n_*` must fail) |
 | `make test-locale` | the same in a decimal-comma locale (de_DE, compiled locally; no root needed) |
 | `make jsonts JSONTS=dir` | [JSONTestSuite](https://github.com/nst/JSONTestSuite) through jstrm and jdom, at two read sizes |
 | `make fuzz` / `make fuzz-jdom` | libFuzzer (needs clang); `FUZZ_TIME`, `FUZZ_JOBS`, `FUZZ_SEEDS` |
 | `make fuzz-replay` / `make fuzz-jdom-replay` | rerun the saved corpus and regression inputs with any compiler |
-| `make int_vector_test` | the vector container tests |
-| `ctest --test-dir build` or `ctest --preset P` | with CMake, on any platform: `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), and a `jdom_dump` check |
+| `ctest --test-dir out/build/default` or `ctest --preset P` | with CMake, on any platform: `int_vector_test`, `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), a `jdom_dump` check, and the `ghruns_*` and `echo_*` examples |
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs
 these on every push to `main` and every pull request:
@@ -416,13 +426,13 @@ doesn't allow.
 | `jdom.h`, `jdom.c` | the DOM |
 | `jstrm_impl.h`, `jdom_impl.h` | the private contents of the fixed-size public structs, and `struct jdom_doc`; not installed |
 | `jstrm_alloc.h`, `jdom_alloc.h` | allocation hooks (see [Memory](docs/jstrm.md#memory)) |
-| `vector.h`, `*_vectors.[ch]` | type-safe growable arrays generated by macros (`vector.h` and `jdom_vectors.h` are installed, for `jdom_doc_ptr_vector`) |
-| `compatibility.h` | compiler portability macros (`JSTRM_UNUSED`) |
+| `vector.h`, `*_vectors.[ch]` | type-safe growable arrays generated by macros (private, not installed) |
+| `compatibility.h` | compiler portability macros (`JSTRM_UNUSED`; private, not installed) |
 | `jstrm_export.h` | `JSTRM_API`/`JDOM_API`: DLL export/import and symbol visibility |
-| `jdom_dump.c`, `main.c`, `minimal.c`, `flatten.c`, `example.c` | programs |
-| `prog_util.h` | the programs' portability helpers (options, binary I/O); not installed |
+| `tools/` | the `jdom_dump` program, and `prog_util.h`: the programs' portability helpers (options, binary I/O); not installed |
+| `examples/` | example programs (`saxout.c`; `echo_jstrm.c` and `echo_jdom.c`, with their sample input `echo.json` and its expected output `echo.expected`; `ghruns_jstrm.c` and `ghruns_jdom.c`, with their sample input `ghruns.json`), using only the public headers |
 | `Makefile`, `CMakeLists.txt`, `cmake/`, `*.pc.in` | the builds, CMake package and pkg-config templates |
-| `test/` | unit tests, JSONTestSuite runner, fuzz harnesses, ABI check |
+| `test/` | unit tests, the `jstrm_cli` test tool, JSONTestSuite runner, fuzz harnesses, ABI check |
 | `abi/` | the recorded ABI of the shared libraries (libabigail), for `make abi-check` |
 | `notes/` | design notes, test results, reference material |
 | `state.dot` | the state machine diagram (`make dots` renders it with Graphviz) |
