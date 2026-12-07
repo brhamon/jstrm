@@ -298,11 +298,13 @@ Every accessor accepts `NULL` and returns a "not found" result for it, so a
 chain of lookups needs only one check at the end.
 
 For streams, `jdom_parser_init`, `jdom_parser_update`, and
-`jdom_parser_finish` work like jstrm's functions, and your callback gets each
-top-level document as soon as it is complete. That document is borrowed and
-is reused for the next one, so it stays small even for an endless stream of
-JSON Lines. `jdom_clone` copies a tree (or part of one) that you want to
-keep.
+`jdom_parser_finish` work like jstrm's functions. With `jdom_parser_match`
+you name what you want with a jq path: `.` for each top-level document, or
+something like `.data[]` for each element of an array inside one, delivered
+as soon as it is complete. What you get is borrowed and its memory reused,
+so it stays small even for an endless stream of JSON Lines, and with
+`JDOM_MATCH_DETACH` even for one huge array. `jdom_clone` copies a tree (or
+part of one) that you want to keep.
 
 Owned documents can be edited, and new ones built from scratch:
 
@@ -349,7 +351,8 @@ The full descriptions are in [docs/jstrm.md](docs/jstrm.md#flags) and
 | `echo_jstrm` | example: read any number of JSON values with jstrm and write each back out compactly, one per line (`-d DEPTH` raises the nesting limit) |
 | `echo_jdom` | example: the same with jdom: the streaming parser hands each document to a callback, which writes it with `jdom_write` |
 | `ghruns_jstrm` | example: collect each object of `gh run list --json ...` output into a struct, tracking nesting in the parser's context, and print the runs that match `FIELD=VALUE` filters |
-| `ghruns_jdom` | example: the same with jdom: parse the whole input into a document, walk the array of runs, and print the matching ones |
+| `ghruns_jdom` | example: the same with jdom: the match `.[]` (detached) hands over each run as a finished object as soon as it arrives, so memory stays at one run |
+| `sse_jdom` | example: print a chat API's streamed answer as it arrives: strips Server-Sent Events framing and prints the strings at a jq path (`-p`, default `.choices[].delta.content` for OpenAI Chat Completions; `-e response.output_text.delta -p .delta` for the Responses API) |
 
 ```
 jdom_dump [-p] [-i indent] [-a] [-w option,...] [-q] [-b bufsize] [-x flag,...]
@@ -394,12 +397,12 @@ $ printf '{"ok":1}\n{"bad":}\n[2]\n' | jdom_dump -x recover
 
 | Command | What it runs |
 |---|---|
-| `make test` | `int_vector_test` (the `vector.h` containers), `jstrm_test` and `jdom_test`, with ASan and UBSan, and runs of the `ghruns_*` and `echo_*` examples; both also accept JSON files to check (`y_*` must parse, `n_*` must fail) |
+| `make test` | `int_vector_test` (the `vector.h` containers), `jstrm_test` and `jdom_test`, with ASan and UBSan, and runs of the examples; both also accept JSON files to check (`y_*` must parse, `n_*` must fail) |
 | `make test-locale` | the same in a decimal-comma locale (de_DE, compiled locally; no root needed) |
 | `make jsonts JSONTS=dir` | [JSONTestSuite](https://github.com/nst/JSONTestSuite) through jstrm and jdom, at two read sizes |
 | `make fuzz` / `make fuzz-jdom` | libFuzzer (needs clang); `FUZZ_TIME`, `FUZZ_JOBS`, `FUZZ_SEEDS` |
 | `make fuzz-replay` / `make fuzz-jdom-replay` | rerun the saved corpus and regression inputs with any compiler |
-| `ctest --test-dir out/build/default` or `ctest --preset P` | with CMake, on any platform: `int_vector_test`, `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), a `jdom_dump` check, and the `ghruns_*` and `echo_*` examples |
+| `ctest --test-dir out/build/default` or `ctest --preset P` | with CMake, on any platform: `int_vector_test`, `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), a `jdom_dump` check, and the examples |
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs
 these on every push to `main` and every pull request:
@@ -430,7 +433,7 @@ doesn't allow.
 | `compatibility.h` | compiler portability macros (`JSTRM_UNUSED`; private, not installed) |
 | `jstrm_export.h` | `JSTRM_API`/`JDOM_API`: DLL export/import and symbol visibility |
 | `tools/` | the `jdom_dump` program, and `prog_util.h`: the programs' portability helpers (options, binary I/O); not installed |
-| `examples/` | example programs (`saxout.c`; `echo_jstrm.c` and `echo_jdom.c`, with their sample input `echo.json` and its expected output `echo.expected`; `ghruns_jstrm.c` and `ghruns_jdom.c`, with their sample input `ghruns.json`), using only the public headers |
+| `examples/` | example programs (`saxout.c`; `echo_jstrm.c` and `echo_jdom.c`, with their sample input `echo.json` and its expected output `echo.expected`; `ghruns_jstrm.c` and `ghruns_jdom.c`, with their sample input `ghruns.json`; `sse_jdom.c`, with the sample streams `sse_chat.txt` and `sse_responses.txt` and their expected output), using only the public headers |
 | `Makefile`, `CMakeLists.txt`, `cmake/`, `*.pc.in` | the builds, CMake package and pkg-config templates |
 | `test/` | unit tests, the `jstrm_cli` test tool, JSONTestSuite runner, fuzz harnesses, ABI check |
 | `abi/` | the recorded ABI of the shared libraries (libabigail), for `make abi-check` |

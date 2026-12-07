@@ -184,6 +184,8 @@ enum {
     jdom_err_too_large = 101,     /* a string or container over 2^32 - 1 bytes or entries */
     jdom_err_flags = 102,         /* flags not allowed here (e.g. multi-value for jdom_parse),
                                      or reserved jdom bits set */
+    jdom_err_pattern = 103,       /* a bad jdom_parser_match pattern, too many patterns, or
+                                     one added after parsing started */
 };
 
 struct jdom_error {
@@ -195,13 +197,6 @@ struct jdom_error {
 JDOM_API const char *jdom_strerror(int code); /* also covers jstrm's codes */
 
 /* ------------------------------------------------------------------ parser */
-
-/*
- * Called for each completed document. The document is borrowed: it and every
- * value in it are valid only until the callback returns. Return false to
- * stop parsing (jdom_parser_finish then reports jstrm_err_cancel).
- */
-typedef bool (*jdom_document_cb)(void *cargo, const struct jdom_doc *doc);
 
 /*
  * The parser state: fixed-size storage, so a parser can live on the stack or
@@ -221,7 +216,20 @@ struct jdom_parser {
     } jdom_private_;
 };
 
-JDOM_API void jdom_parser_init(struct jdom_parser *p, unsigned flags, jdom_document_cb cb, void *cargo);
+/*
+ * The streaming parser. Feed it input in pieces with jdom_parser_update; it
+ * builds each document and calls back, through jdom_parser_match, with the
+ * values you ask for as soon as they are complete:
+ *
+ *     struct jdom_parser p;
+ *     jdom_parser_init(&p, JSTRM_MULTI_VALUE);
+ *     jdom_parser_match(&p, ".", 0, on_document, ctx, NULL);
+ *     while (more input) jdom_parser_update(&p, buf, n);
+ *     bool ok = jdom_parser_finish(&p);   (always call it: it frees memory)
+ *
+ * A parser with no patterns only checks its input.
+ */
+JDOM_API void jdom_parser_init(struct jdom_parser *p, unsigned flags);
 JDOM_API void jdom_parser_set_max_string(struct jdom_parser *p, size_t max_bytes);
 JDOM_API void jdom_parser_set_max_depth(struct jdom_parser *p, unsigned max_depth);
 JDOM_API bool jdom_parser_update(struct jdom_parser *p, const char *input, size_t sz);
@@ -229,8 +237,65 @@ JDOM_API bool jdom_parser_update(struct jdom_parser *p, const char *input, size_
 JDOM_API bool jdom_parser_finish(struct jdom_parser *p);
 /* the first fatal error (code 0 if none) */
 JDOM_API const struct jdom_error *jdom_parser_error(const struct jdom_parser *p);
-JDOM_API size_t jdom_parser_documents(const struct jdom_parser *p); /* delivered to the callback */
+JDOM_API size_t jdom_parser_documents(const struct jdom_parser *p); /* completed so far */
 JDOM_API size_t jdom_parser_skipped(const struct jdom_parser *p);   /* lines dropped (JSTRM_RECOVER_LINES) */
+
+/* ----------------------------------------------------------------- matches */
+
+/*
+ * A pattern names values by their path, in jq's syntax:
+ *
+ *     .                 each document
+ *     .name  .["name"]  ."name"     a member (the three are the same; quote a
+ *                                   key that isn't letters, digits and _)
+ *     [N]               element N of an array
+ *     []                every element of an array, or member of an object
+ *
+ * Steps follow each other (.data[].id, .["a b"][0]); "[" may follow a step
+ * without a dot. Quoted keys are JSON strings, escapes included. There is
+ * nothing else: no whitespace, negative indexes, slices, .., |, or filters.
+ *
+ * A match fires when its value is complete: a scalar as soon as it is
+ * parsed, an array or object when it closes, innermost first, and before
+ * the document is known to be valid (values already delivered stand if the
+ * input fails later). "." is the exception: it fires at the end of each
+ * document that completed, after every other match in it.
+ */
+struct jdom_match {
+    const struct jdom_value *value; /* borrowed: valid until the callback returns */
+    const struct jdom_doc *doc;     /* for a "." match, the finished document; else NULL */
+    int pattern;                    /* the id jdom_parser_match returned */
+    size_t document;                /* which top-level document, from 0 */
+    size_t index;                   /* position in its array or object, in input
+                                       order (detached values count); SIZE_MAX
+                                       for a document */
+    const char *key;                /* its member key (NUL-terminated), or NULL */
+    size_t key_len;
+    /* may gain fields in a minor release: read it only through the pointer */
+};
+
+/* Return false to stop parsing (jdom_parser_finish reports jstrm_err_cancel). */
+typedef bool (*jdom_match_cb)(void *cargo, const struct jdom_match *m);
+
+/*
+ * Option: after the callbacks, drop the value from its parent and reclaim
+ * its memory, so a huge or endless array is processed in the memory of one
+ * element. Matches of enclosing values see the document without it. No
+ * effect on ".". With a NULL callback, it just drops the values.
+ */
+#define JDOM_MATCH_DETACH (1u << 0)
+
+/*
+ * Call after jdom_parser_init and before the first update or finish; at
+ * most 64 patterns per parser. The pattern is copied; cb may be NULL.
+ * Returns the pattern's id (0, 1, 2, ...), or -1 with *err set (err may be
+ * NULL): jdom_err_pattern for bad syntax (offset and col point into the
+ * pattern), too many patterns, or a call after parsing started;
+ * jdom_err_flags for unknown options; jstrm_err_nomem when out of memory.
+ * The parser itself is unaffected by a failed call.
+ */
+JDOM_API int jdom_parser_match(struct jdom_parser *p, const char *pattern, unsigned options,
+                               jdom_match_cb cb, void *cargo, struct jdom_error *err);
 
 /* --------------------------------------------------------- blocking wrappers */
 

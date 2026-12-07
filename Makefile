@@ -30,7 +30,7 @@ DUMP_OBJECTS = $(OBJ)/tools/jdom_dump.o
 
 # examples/: programs that show how to use the libraries, with jstrm or jdom
 JSTRM_EXAMPLES = saxout ghruns_jstrm echo_jstrm
-JDOM_EXAMPLES = ghruns_jdom echo_jdom
+JDOM_EXAMPLES = ghruns_jdom echo_jdom sse_jdom
 EXAMPLES = $(JSTRM_EXAMPLES) $(JDOM_EXAMPLES)
 EXAMPLE_OBJECTS = $(EXAMPLES:%=$(OBJ)/examples/%.o)
 
@@ -124,7 +124,7 @@ $(B)/jdom_test: $(JDOM_TEST_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_impl.h jstrm_
 
 .PHONY: test test-locale
 test: $(B)/int_vector_test $(B)/jstrm_test $(B)/jdom_test $(B)/ghruns_jstrm $(B)/ghruns_jdom \
-	$(B)/echo_jstrm $(B)/echo_jdom
+	$(B)/echo_jstrm $(B)/echo_jdom $(B)/sse_jdom
 	$(B)/int_vector_test
 	$(B)/jstrm_test
 	$(B)/jdom_test
@@ -138,6 +138,12 @@ test: $(B)/int_vector_test $(B)/jstrm_test $(B)/jdom_test $(B)/ghruns_jstrm $(B)
 	  $(B)/$$p examples/echo.expected | cmp - examples/echo.expected && \
 	  ! $(B)/$$p examples/$$p.c 2>/dev/null || exit 1; \
 	done
+	$(B)/sse_jdom examples/sse_chat.txt | cmp - examples/sse_chat.expected
+	$(B)/sse_jdom -e response.output_text.delta -p .delta examples/sse_responses.txt | \
+	  cmp - examples/sse_responses.expected
+	printf 'data: {"choices":[{"delta":{"content":"a"}}]}\r\n\r\ndata: {"choices":[{"delta":{"content":"b"}}]}\r\r' | \
+	  $(B)/sse_jdom | grep -qx ab
+	! $(B)/sse_jdom test/sse_bad_event.txt 2>/dev/null
 
 # Run the tests again in a decimal-comma locale. The locale is compiled into a
 # private directory with localedef, so no root access or installed locale is needed.

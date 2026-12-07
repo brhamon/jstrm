@@ -47,6 +47,7 @@
     <elf-symbol name='jdom_parser_error' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
     <elf-symbol name='jdom_parser_finish' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
     <elf-symbol name='jdom_parser_init' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='jdom_parser_match' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
     <elf-symbol name='jdom_parser_set_max_depth' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
     <elf-symbol name='jdom_parser_set_max_string' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
     <elf-symbol name='jdom_parser_skipped' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
@@ -90,7 +91,7 @@
     <subrange length='96' lower-bound='0' upper-bound='95' type-id='type-id-1' size-in-bits='64' is-anonymous='yes' hash='d33038bf04f61236' id='type-id-4'/>
     <type-decl name='bool' size-in-bits='8' hash='5ba96bb22f4237fb' id='type-id-5'/>
     <pointer-type-def type-id='type-id-6' size-in-bits='64' hash='da8b89165dfd019a' id='type-id-7'/>
-    <pointer-type-def type-id='type-id-8' size-in-bits='64' hash='64e995c720c4250b' id='type-id-9'/>
+    <pointer-type-def type-id='type-id-8' size-in-bits='64' hash='7abeecead7ea4d36' id='type-id-9'/>
     <pointer-type-def type-id='type-id-5' size-in-bits='64' hash='18a85bc886d63e2e' id='type-id-10'/>
     <type-decl name='char' size-in-bits='8' hash='65b2d157027b431a' id='type-id-11'/>
     <pointer-type-def type-id='type-id-11' size-in-bits='64' hash='cdcd419d6a95ce45' id='type-id-12'/>
@@ -103,16 +104,18 @@
     <pointer-type-def type-id='type-id-17' size-in-bits='64' hash='859898f52d73e5b0' id='type-id-18'/>
     <qualified-type-def type-id='type-id-19' const='yes' hash='591b583d3924f5cc' id='type-id-20'/>
     <pointer-type-def type-id='type-id-20' size-in-bits='64' hash='0ce718e9d0802346' id='type-id-21'/>
-    <qualified-type-def type-id='type-id-22' const='yes' hash='4c26a362bd2cf9b9' id='type-id-23'/>
-    <pointer-type-def type-id='type-id-23' size-in-bits='64' hash='cae066cc39edc254' id='type-id-24'/>
-    <qualified-type-def type-id='type-id-25' const='yes' hash='3689ae65cd26c6d1' id='type-id-26'/>
-    <pointer-type-def type-id='type-id-26' size-in-bits='64' hash='55c5eea6143ae6fd' id='type-id-27'/>
-    <qualified-type-def type-id='type-id-28' const='yes' hash='b2faea28e65c539b' id='type-id-29'/>
-    <pointer-type-def type-id='type-id-29' size-in-bits='64' hash='b865967bfff26a96' id='type-id-30'/>
-    <type-decl name='double' size-in-bits='64' hash='e9e9b320886d9aa6' id='type-id-31'/>
-    <pointer-type-def type-id='type-id-31' size-in-bits='64' hash='8924c1b16b829305' id='type-id-32'/>
-    <enum-decl name='jdom_type' size-in-bits='32' alignment-in-bits='32' hash='bbcae579f0ca500a' id='type-id-33'>
-      <underlying-type type-id='type-id-34'/>
+    <qualified-type-def type-id='type-id-22' const='yes' hash='1d43148e08e79eaf' id='type-id-23'/>
+    <pointer-type-def type-id='type-id-23' size-in-bits='64' hash='90717e3684bb2d69' id='type-id-24'/>
+    <qualified-type-def type-id='type-id-25' const='yes' hash='4c26a362bd2cf9b9' id='type-id-26'/>
+    <pointer-type-def type-id='type-id-26' size-in-bits='64' hash='cae066cc39edc254' id='type-id-27'/>
+    <qualified-type-def type-id='type-id-28' const='yes' hash='3689ae65cd26c6d1' id='type-id-29'/>
+    <pointer-type-def type-id='type-id-29' size-in-bits='64' hash='55c5eea6143ae6fd' id='type-id-30'/>
+    <qualified-type-def type-id='type-id-31' const='yes' hash='b2faea28e65c539b' id='type-id-32'/>
+    <pointer-type-def type-id='type-id-32' size-in-bits='64' hash='b865967bfff26a96' id='type-id-33'/>
+    <type-decl name='double' size-in-bits='64' hash='e9e9b320886d9aa6' id='type-id-34'/>
+    <pointer-type-def type-id='type-id-34' size-in-bits='64' hash='8924c1b16b829305' id='type-id-35'/>
+    <enum-decl name='jdom_type' size-in-bits='32' alignment-in-bits='32' hash='bbcae579f0ca500a' id='type-id-36'>
+      <underlying-type type-id='type-id-37'/>
       <enumerator name='JDOM_MISSING' value='0'/>
       <enumerator name='JDOM_NULL' value='1'/>
       <enumerator name='JDOM_BOOL' value='2'/>
@@ -123,530 +126,556 @@
       <enumerator name='JDOM_ARRAY' value='7'/>
       <enumerator name='JDOM_OBJECT' value='8'/>
     </enum-decl>
-    <function-type size-in-bits='64' hash='b00ca6985bda1e27' id='type-id-35'>
+    <function-type size-in-bits='64' hash='b00ca6985bda1e27' id='type-id-38'>
       <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
-      <parameter type-id='type-id-37'/>
-      <parameter type-id='type-id-38'/>
       <parameter type-id='type-id-39'/>
       <parameter type-id='type-id-40'/>
+      <parameter type-id='type-id-41'/>
+      <parameter type-id='type-id-42'/>
+      <parameter type-id='type-id-43'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='18260d4b40206e83' id='type-id-41'>
-      <parameter type-id='type-id-30'/>
+    <function-type size-in-bits='64' hash='18260d4b40206e83' id='type-id-44'>
+      <parameter type-id='type-id-33'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='1250801e2d8c4a99' id='type-id-42'>
-      <parameter type-id='type-id-30'/>
+    <function-type size-in-bits='64' hash='1250801e2d8c4a99' id='type-id-45'>
+      <parameter type-id='type-id-33'/>
       <parameter type-id='type-id-10'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='1fef2c8970474d78' id='type-id-43'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-32'/>
+    <function-type size-in-bits='64' hash='1fef2c8970474d78' id='type-id-46'>
+      <parameter type-id='type-id-33'/>
+      <parameter type-id='type-id-35'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='340c13ed590d5e60' id='type-id-44'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-45'/>
+    <function-type size-in-bits='64' hash='340c13ed590d5e60' id='type-id-47'>
+      <parameter type-id='type-id-33'/>
+      <parameter type-id='type-id-48'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='5d5c6f6034e319ee' id='type-id-46'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-47'/>
-      <return type-id='type-id-5'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='9d84d2a41a22990a' id='type-id-48'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-37'/>
-      <parameter type-id='type-id-49'/>
+    <function-type size-in-bits='64' hash='5d5c6f6034e319ee' id='type-id-49'>
+      <parameter type-id='type-id-33'/>
       <parameter type-id='type-id-50'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='5ee76d004692de0b' id='type-id-51'>
+    <function-type size-in-bits='64' hash='9d84d2a41a22990a' id='type-id-51'>
+      <parameter type-id='type-id-33'/>
+      <parameter type-id='type-id-40'/>
       <parameter type-id='type-id-52'/>
       <parameter type-id='type-id-53'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='99e8c3fe00054495' id='type-id-54'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
+    <function-type size-in-bits='64' hash='5ee76d004692de0b' id='type-id-54'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <return type-id='type-id-5'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='99e8c3fe00054495' id='type-id-57'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
       <parameter type-id='type-id-5'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='668ac3044823d123' id='type-id-55'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
+    <function-type size-in-bits='64' hash='668ac3044823d123' id='type-id-58'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
       <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
+      <parameter type-id='type-id-39'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='279b150a5e1c4439' id='type-id-56'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <parameter type-id='type-id-30'/>
+    <function-type size-in-bits='64' hash='279b150a5e1c4439' id='type-id-59'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-33'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='c1c9958bc44652e8' id='type-id-57'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <parameter type-id='type-id-31'/>
+    <function-type size-in-bits='64' hash='c1c9958bc44652e8' id='type-id-60'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-34'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='de53e615053aed29' id='type-id-58'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <parameter type-id='type-id-59'/>
-      <return type-id='type-id-5'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='e3e98d37646f88c0' id='type-id-60'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-5'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='a275cb4f07afda46' id='type-id-61'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
+    <function-type size-in-bits='64' hash='de53e615053aed29' id='type-id-61'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
       <parameter type-id='type-id-62'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='546cc4f9085b1b4f' id='type-id-63'>
-      <parameter type-id='type-id-64'/>
+    <function-type size-in-bits='64' hash='e3e98d37646f88c0' id='type-id-63'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-39'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='25d247621b5927d9' id='type-id-65'>
-      <parameter type-id='type-id-64'/>
+    <function-type size-in-bits='64' hash='a275cb4f07afda46' id='type-id-64'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-65'/>
+      <return type-id='type-id-5'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='546cc4f9085b1b4f' id='type-id-66'>
+      <parameter type-id='type-id-67'/>
+      <return type-id='type-id-5'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='25d247621b5927d9' id='type-id-68'>
+      <parameter type-id='type-id-67'/>
       <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
+      <parameter type-id='type-id-39'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='6dedef1a4814ac47' id='type-id-66'>
-      <parameter type-id='type-id-67'/>
+    <function-type size-in-bits='64' hash='6dedef1a4814ac47' id='type-id-69'>
+      <parameter type-id='type-id-70'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='011794912bc6040a' id='type-id-68'>
-      <parameter type-id='type-id-67'/>
+    <function-type size-in-bits='64' hash='011794912bc6040a' id='type-id-71'>
+      <parameter type-id='type-id-70'/>
       <parameter type-id='type-id-5'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='c435c99e78479009' id='type-id-69'>
-      <parameter type-id='type-id-67'/>
+    <function-type size-in-bits='64' hash='c435c99e78479009' id='type-id-72'>
+      <parameter type-id='type-id-70'/>
       <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
+      <parameter type-id='type-id-39'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='cafe528692b66f88' id='type-id-70'>
-      <parameter type-id='type-id-67'/>
-      <parameter type-id='type-id-30'/>
+    <function-type size-in-bits='64' hash='cafe528692b66f88' id='type-id-73'>
+      <parameter type-id='type-id-70'/>
+      <parameter type-id='type-id-33'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='fdb62f04e2c9a785' id='type-id-71'>
-      <parameter type-id='type-id-67'/>
-      <parameter type-id='type-id-31'/>
+    <function-type size-in-bits='64' hash='fdb62f04e2c9a785' id='type-id-74'>
+      <parameter type-id='type-id-70'/>
+      <parameter type-id='type-id-34'/>
       <return type-id='type-id-5'/>
     </function-type>
-    <function-type size-in-bits='64' hash='b1da16c0c14a682b' id='type-id-72'>
-      <parameter type-id='type-id-67'/>
-      <parameter type-id='type-id-59'/>
-      <return type-id='type-id-5'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='0c4af6ae928e6cd2' id='type-id-73'>
-      <parameter type-id='type-id-67'/>
+    <function-type size-in-bits='64' hash='b1da16c0c14a682b' id='type-id-75'>
+      <parameter type-id='type-id-70'/>
       <parameter type-id='type-id-62'/>
+      <return type-id='type-id-5'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='0c4af6ae928e6cd2' id='type-id-76'>
+      <parameter type-id='type-id-70'/>
+      <parameter type-id='type-id-65'/>
       <return type-id='type-id-5'/>
     </function-type>
     <function-type size-in-bits='64' hash='4e161dcf4308c4e8' id='type-id-6'>
-      <parameter type-id='type-id-50'/>
+      <parameter type-id='type-id-53'/>
       <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-5'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='ac5e847ab95218f7' id='type-id-8'>
-      <parameter type-id='type-id-50'/>
-      <parameter type-id='type-id-18'/>
-      <return type-id='type-id-5'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='027c3e5a1641b3c1' id='type-id-74'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-37'/>
       <parameter type-id='type-id-39'/>
+      <return type-id='type-id-5'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='34664ca3b8c39fab' id='type-id-8'>
+      <parameter type-id='type-id-53'/>
+      <parameter type-id='type-id-24'/>
+      <return type-id='type-id-5'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='027c3e5a1641b3c1' id='type-id-77'>
+      <parameter type-id='type-id-33'/>
+      <parameter type-id='type-id-40'/>
+      <parameter type-id='type-id-42'/>
       <return type-id='type-id-12'/>
     </function-type>
-    <function-type size-in-bits='64' hash='081c6e9d4ed87992' id='type-id-75'>
+    <function-type size-in-bits='64' hash='081c6e9d4ed87992' id='type-id-78'>
+      <parameter type-id='type-id-33'/>
+      <parameter type-id='type-id-42'/>
+      <return type-id='type-id-15'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='1d2a0e161d00b727' id='type-id-79'>
+      <parameter type-id='type-id-80'/>
+      <return type-id='type-id-15'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='769eaefe8a3d418f' id='type-id-81'>
       <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-39'/>
-      <return type-id='type-id-15'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='1d2a0e161d00b727' id='type-id-76'>
-      <parameter type-id='type-id-77'/>
-      <return type-id='type-id-15'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='769eaefe8a3d418f' id='type-id-78'>
-      <parameter type-id='type-id-27'/>
       <return type-id='type-id-21'/>
     </function-type>
-    <function-type size-in-bits='64' hash='02648272693817bf' id='type-id-79'>
-      <parameter type-id='type-id-30'/>
-      <return type-id='type-id-24'/>
+    <function-type size-in-bits='64' hash='02648272693817bf' id='type-id-82'>
+      <parameter type-id='type-id-33'/>
+      <return type-id='type-id-27'/>
     </function-type>
-    <function-type size-in-bits='64' hash='ce2482b66bfa5587' id='type-id-80'>
+    <function-type size-in-bits='64' hash='ce2482b66bfa5587' id='type-id-83'>
       <parameter type-id='type-id-18'/>
-      <return type-id='type-id-30'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='00ed82158e16ed86' id='type-id-81'>
-      <parameter type-id='type-id-30'/>
-      <return type-id='type-id-30'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='07104b0efc22aa36' id='type-id-82'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-15'/>
-      <return type-id='type-id-30'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='6b6158b333646e9c' id='type-id-83'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-30'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='f710b26053a2da70' id='type-id-84'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-30'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='033721f62dc98b97' id='type-id-85'>
-      <parameter type-id='type-id-30'/>
-      <return type-id='type-id-77'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='75648fdddbb3bf2a' id='type-id-86'>
-      <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
-      <parameter type-id='type-id-37'/>
-      <parameter type-id='type-id-40'/>
-      <return type-id='type-id-52'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='c8c89ace1f437672' id='type-id-87'>
-      <parameter type-id='type-id-30'/>
-      <parameter type-id='type-id-37'/>
-      <return type-id='type-id-52'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='2f983a9648e4979a' id='type-id-88'>
-      <parameter type-id='type-id-37'/>
-      <return type-id='type-id-52'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='8695e54b1833d8a5' id='type-id-89'>
-      <parameter type-id='type-id-30'/>
       <return type-id='type-id-33'/>
     </function-type>
-    <function-type size-in-bits='64' hash='bcb62e7e7253b6e4' id='type-id-90'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-30'/>
-      <return type-id='type-id-53'/>
+    <function-type size-in-bits='64' hash='00ed82158e16ed86' id='type-id-84'>
+      <parameter type-id='type-id-33'/>
+      <return type-id='type-id-33'/>
     </function-type>
-    <function-type size-in-bits='64' hash='45fbc258ed9b74f4' id='type-id-91'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <return type-id='type-id-53'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='21a69d767ebea383' id='type-id-92'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
+    <function-type size-in-bits='64' hash='07104b0efc22aa36' id='type-id-85'>
+      <parameter type-id='type-id-33'/>
       <parameter type-id='type-id-15'/>
-      <return type-id='type-id-53'/>
+      <return type-id='type-id-33'/>
     </function-type>
-    <function-type size-in-bits='64' hash='ae2edd21317ce9fd' id='type-id-93'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
+    <function-type size-in-bits='64' hash='6b6158b333646e9c' id='type-id-86'>
+      <parameter type-id='type-id-33'/>
       <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-53'/>
+      <parameter type-id='type-id-39'/>
+      <return type-id='type-id-33'/>
     </function-type>
-    <function-type size-in-bits='64' hash='35296ca9ea740a2e' id='type-id-94'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-53'/>
+    <function-type size-in-bits='64' hash='f710b26053a2da70' id='type-id-87'>
+      <parameter type-id='type-id-33'/>
+      <parameter type-id='type-id-39'/>
+      <return type-id='type-id-33'/>
     </function-type>
-    <function-type size-in-bits='64' hash='a73a8ad427cac8b5' id='type-id-95'>
-      <parameter type-id='type-id-18'/>
-      <return type-id='type-id-36'/>
+    <function-type size-in-bits='64' hash='033721f62dc98b97' id='type-id-88'>
+      <parameter type-id='type-id-33'/>
+      <return type-id='type-id-80'/>
     </function-type>
-    <function-type size-in-bits='64' hash='db567bd672afa233' id='type-id-96'>
-      <parameter type-id='type-id-27'/>
-      <return type-id='type-id-36'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='328b6f812331fe0b' id='type-id-97'>
-      <parameter type-id='type-id-30'/>
-      <return type-id='type-id-36'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='2199deabe0589e66' id='type-id-98'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <parameter type-id='type-id-15'/>
-      <return type-id='type-id-36'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='f8fef87427d4c84b' id='type-id-99'>
-      <parameter type-id='type-id-52'/>
-      <parameter type-id='type-id-53'/>
-      <parameter type-id='type-id-15'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-36'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='c36e72c83d1c3d32' id='type-id-100'>
-      <parameter type-id='type-id-52'/>
-      <return type-id='type-id-101'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='fb5e8f3a4e0ed631' id='type-id-102'>
-      <parameter type-id='type-id-64'/>
-      <parameter type-id='type-id-36'/>
-      <return type-id='type-id-101'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='f4e0fb5959b8f8a6' id='type-id-103'>
-      <parameter type-id='type-id-64'/>
-      <parameter type-id='type-id-37'/>
-      <return type-id='type-id-101'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='22c423dd2ad1217c' id='type-id-104'>
-      <parameter type-id='type-id-64'/>
-      <parameter type-id='type-id-37'/>
-      <parameter type-id='type-id-105'/>
-      <parameter type-id='type-id-50'/>
-      <return type-id='type-id-101'/>
-    </function-type>
-    <function-type size-in-bits='64' hash='834e8b327ff801f5' id='type-id-106'>
+    <function-type size-in-bits='64' hash='efc8b75baf6ba951' id='type-id-89'>
       <parameter type-id='type-id-67'/>
-      <parameter type-id='type-id-37'/>
-      <parameter type-id='type-id-49'/>
-      <parameter type-id='type-id-50'/>
-      <return type-id='type-id-101'/>
+      <parameter type-id='type-id-15'/>
+      <parameter type-id='type-id-40'/>
+      <parameter type-id='type-id-90'/>
+      <parameter type-id='type-id-53'/>
+      <parameter type-id='type-id-43'/>
+      <return type-id='type-id-80'/>
     </function-type>
-    <function-type size-in-bits='64' hash='a2bf7572e9861bb4' id='type-id-107'>
-      <return type-id='type-id-101'/>
+    <function-type size-in-bits='64' hash='75648fdddbb3bf2a' id='type-id-91'>
+      <parameter type-id='type-id-15'/>
+      <parameter type-id='type-id-39'/>
+      <parameter type-id='type-id-40'/>
+      <parameter type-id='type-id-43'/>
+      <return type-id='type-id-55'/>
     </function-type>
-    <function-type size-in-bits='64' hash='71d135a6f08f3c58' id='type-id-108'>
-      <parameter type-id='type-id-50'/>
-      <return type-id='type-id-101'/>
+    <function-type size-in-bits='64' hash='c8c89ace1f437672' id='type-id-92'>
+      <parameter type-id='type-id-33'/>
+      <parameter type-id='type-id-40'/>
+      <return type-id='type-id-55'/>
     </function-type>
-    <type-decl name='int' size-in-bits='32' hash='09d17c08f594edc7' id='type-id-77'/>
-    <pointer-type-def type-id='type-id-59' size-in-bits='64' hash='dd52c01115fe3642' id='type-id-45'/>
-    <pointer-type-def type-id='type-id-16' size-in-bits='64' hash='9a4a7e2f21e35eb5' id='type-id-52'/>
-    <pointer-type-def type-id='type-id-52' size-in-bits='64' hash='b332c28afbb33562' id='type-id-109'/>
-    <pointer-type-def type-id='type-id-109' size-in-bits='64' hash='aa988e044e510512' id='type-id-38'/>
-    <pointer-type-def type-id='type-id-19' size-in-bits='64' hash='92440143b48d1b3a' id='type-id-40'/>
-    <pointer-type-def type-id='type-id-25' size-in-bits='64' hash='89dd357dfa116369' id='type-id-64'/>
-    <pointer-type-def type-id='type-id-28' size-in-bits='64' hash='ac6721a060cd0ffa' id='type-id-53'/>
-    <pointer-type-def type-id='type-id-110' size-in-bits='64' hash='5f7558192500f0ae' id='type-id-67'/>
-    <type-decl name='long int' size-in-bits='64' hash='8aa1e1a2ab2c2d3e' id='type-id-111'/>
-    <pointer-type-def type-id='type-id-36' size-in-bits='64' hash='fce61c10660e5f2d' id='type-id-39'/>
+    <function-type size-in-bits='64' hash='2f983a9648e4979a' id='type-id-93'>
+      <parameter type-id='type-id-40'/>
+      <return type-id='type-id-55'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='8695e54b1833d8a5' id='type-id-94'>
+      <parameter type-id='type-id-33'/>
+      <return type-id='type-id-36'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='bcb62e7e7253b6e4' id='type-id-95'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-33'/>
+      <return type-id='type-id-56'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='45fbc258ed9b74f4' id='type-id-96'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <return type-id='type-id-56'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='21a69d767ebea383' id='type-id-97'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-15'/>
+      <return type-id='type-id-56'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='ae2edd21317ce9fd' id='type-id-98'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-15'/>
+      <parameter type-id='type-id-39'/>
+      <return type-id='type-id-56'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='35296ca9ea740a2e' id='type-id-99'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-39'/>
+      <return type-id='type-id-56'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='a73a8ad427cac8b5' id='type-id-100'>
+      <parameter type-id='type-id-18'/>
+      <return type-id='type-id-39'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='db567bd672afa233' id='type-id-101'>
+      <parameter type-id='type-id-30'/>
+      <return type-id='type-id-39'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='328b6f812331fe0b' id='type-id-102'>
+      <parameter type-id='type-id-33'/>
+      <return type-id='type-id-39'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='2199deabe0589e66' id='type-id-103'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-15'/>
+      <return type-id='type-id-39'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='f8fef87427d4c84b' id='type-id-104'>
+      <parameter type-id='type-id-55'/>
+      <parameter type-id='type-id-56'/>
+      <parameter type-id='type-id-15'/>
+      <parameter type-id='type-id-39'/>
+      <return type-id='type-id-39'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='c36e72c83d1c3d32' id='type-id-105'>
+      <parameter type-id='type-id-55'/>
+      <return type-id='type-id-106'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='fb5e8f3a4e0ed631' id='type-id-107'>
+      <parameter type-id='type-id-67'/>
+      <parameter type-id='type-id-39'/>
+      <return type-id='type-id-106'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='f4e0fb5959b8f8a6' id='type-id-108'>
+      <parameter type-id='type-id-67'/>
+      <parameter type-id='type-id-40'/>
+      <return type-id='type-id-106'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='834e8b327ff801f5' id='type-id-109'>
+      <parameter type-id='type-id-70'/>
+      <parameter type-id='type-id-40'/>
+      <parameter type-id='type-id-52'/>
+      <parameter type-id='type-id-53'/>
+      <return type-id='type-id-106'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='a2bf7572e9861bb4' id='type-id-110'>
+      <return type-id='type-id-106'/>
+    </function-type>
+    <function-type size-in-bits='64' hash='71d135a6f08f3c58' id='type-id-111'>
+      <parameter type-id='type-id-53'/>
+      <return type-id='type-id-106'/>
+    </function-type>
+    <type-decl name='int' size-in-bits='32' hash='09d17c08f594edc7' id='type-id-80'/>
+    <pointer-type-def type-id='type-id-62' size-in-bits='64' hash='dd52c01115fe3642' id='type-id-48'/>
+    <pointer-type-def type-id='type-id-16' size-in-bits='64' hash='9a4a7e2f21e35eb5' id='type-id-55'/>
+    <pointer-type-def type-id='type-id-55' size-in-bits='64' hash='b332c28afbb33562' id='type-id-112'/>
+    <pointer-type-def type-id='type-id-112' size-in-bits='64' hash='aa988e044e510512' id='type-id-41'/>
+    <pointer-type-def type-id='type-id-19' size-in-bits='64' hash='92440143b48d1b3a' id='type-id-43'/>
+    <pointer-type-def type-id='type-id-28' size-in-bits='64' hash='89dd357dfa116369' id='type-id-67'/>
+    <pointer-type-def type-id='type-id-31' size-in-bits='64' hash='ac6721a060cd0ffa' id='type-id-56'/>
+    <pointer-type-def type-id='type-id-113' size-in-bits='64' hash='5f7558192500f0ae' id='type-id-70'/>
+    <type-decl name='long int' size-in-bits='64' hash='8aa1e1a2ab2c2d3e' id='type-id-114'/>
+    <pointer-type-def type-id='type-id-39' size-in-bits='64' hash='fce61c10660e5f2d' id='type-id-42'/>
     <class-decl name='jdom_doc' is-struct='yes' visibility='default' is-declaration-only='yes' hash='ad86c435617d3269' id='type-id-16'/>
     <class-decl name='jdom_error' is-struct='yes' visibility='default' size-in-bits='1024' hash='964761251c1db2d0' id='type-id-19'>
       <data-member access='public' layout-offset-in-bits='0'>
-        <var-decl name='code' type-id='type-id-77' visibility='default'/>
+        <var-decl name='code' type-id='type-id-80' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='64'>
-        <var-decl name='offset' type-id='type-id-36' visibility='default'/>
+        <var-decl name='offset' type-id='type-id-39' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='128'>
-        <var-decl name='line' type-id='type-id-36' visibility='default'/>
+        <var-decl name='line' type-id='type-id-39' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='192'>
-        <var-decl name='col' type-id='type-id-36' visibility='default'/>
+        <var-decl name='col' type-id='type-id-39' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='256'>
         <var-decl name='message' type-id='type-id-13' visibility='default'/>
       </data-member>
     </class-decl>
-    <class-decl name='jdom_member' is-struct='yes' visibility='default' size-in-bits='256' hash='86abf34d5492c15b' id='type-id-22'>
+    <class-decl name='jdom_match' is-struct='yes' visibility='default' size-in-bits='448' hash='01af11ff3c185338' id='type-id-22'>
+      <data-member access='public' layout-offset-in-bits='0'>
+        <var-decl name='value' type-id='type-id-33' visibility='default'/>
+      </data-member>
+      <data-member access='public' layout-offset-in-bits='64'>
+        <var-decl name='doc' type-id='type-id-18' visibility='default'/>
+      </data-member>
+      <data-member access='public' layout-offset-in-bits='128'>
+        <var-decl name='pattern' type-id='type-id-80' visibility='default'/>
+      </data-member>
+      <data-member access='public' layout-offset-in-bits='192'>
+        <var-decl name='document' type-id='type-id-39' visibility='default'/>
+      </data-member>
+      <data-member access='public' layout-offset-in-bits='256'>
+        <var-decl name='index' type-id='type-id-39' visibility='default'/>
+      </data-member>
+      <data-member access='public' layout-offset-in-bits='320'>
+        <var-decl name='key' type-id='type-id-15' visibility='default'/>
+      </data-member>
+      <data-member access='public' layout-offset-in-bits='384'>
+        <var-decl name='key_len' type-id='type-id-39' visibility='default'/>
+      </data-member>
+    </class-decl>
+    <class-decl name='jdom_member' is-struct='yes' visibility='default' size-in-bits='256' hash='86abf34d5492c15b' id='type-id-25'>
       <data-member access='public' layout-offset-in-bits='0'>
         <var-decl name='key' type-id='type-id-15' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='64'>
-        <var-decl name='key_len' type-id='type-id-112' visibility='default'/>
+        <var-decl name='key_len' type-id='type-id-115' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='128'>
-        <var-decl name='value' type-id='type-id-28' visibility='default'/>
+        <var-decl name='value' type-id='type-id-31' visibility='default'/>
       </data-member>
     </class-decl>
-    <class-decl name='jdom_parser' is-struct='yes' visibility='default' size-in-bits='8192' hash='fad744cc81f47398' id='type-id-25'>
+    <class-decl name='jdom_parser' is-struct='yes' visibility='default' size-in-bits='8192' hash='fad744cc81f47398' id='type-id-28'>
       <data-member access='public' layout-offset-in-bits='0'>
-        <var-decl name='jdom_private_' type-id='type-id-113' visibility='default'/>
+        <var-decl name='jdom_private_' type-id='type-id-116' visibility='default'/>
       </data-member>
     </class-decl>
-    <class-decl name='jdom_value' is-struct='yes' visibility='default' size-in-bits='128' hash='5739fd915f2c154e' id='type-id-28'>
+    <class-decl name='jdom_value' is-struct='yes' visibility='default' size-in-bits='128' hash='5739fd915f2c154e' id='type-id-31'>
       <data-member access='public' layout-offset-in-bits='0'>
-        <var-decl name='tag' type-id='type-id-112' visibility='default'/>
+        <var-decl name='tag' type-id='type-id-115' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='32'>
-        <var-decl name='len' type-id='type-id-112' visibility='default'/>
+        <var-decl name='len' type-id='type-id-115' visibility='default'/>
       </data-member>
       <data-member access='public' layout-offset-in-bits='64'>
-        <var-decl name='u' type-id='type-id-114' visibility='default'/>
+        <var-decl name='u' type-id='type-id-117' visibility='default'/>
       </data-member>
     </class-decl>
-    <class-decl name='jdom_writer' is-struct='yes' visibility='default' size-in-bits='36864' hash='68ee1cfda18b2a82' id='type-id-110'>
+    <class-decl name='jdom_writer' is-struct='yes' visibility='default' size-in-bits='36864' hash='68ee1cfda18b2a82' id='type-id-113'>
       <data-member access='public' layout-offset-in-bits='0'>
-        <var-decl name='jdom_private_' type-id='type-id-115' visibility='default'/>
+        <var-decl name='jdom_private_' type-id='type-id-118' visibility='default'/>
       </data-member>
     </class-decl>
-    <typedef-decl name='__int64_t' type-id='type-id-111' size-in-bits='64' hash='567f7af3a2d00f27' id='type-id-116'/>
-    <typedef-decl name='__uint32_t' type-id='type-id-37' size-in-bits='32' hash='01b265816e53dd71' id='type-id-117'/>
-    <typedef-decl name='__uint64_t' type-id='type-id-1' size-in-bits='64' hash='8b230c0ebd12548b' id='type-id-118'/>
-    <typedef-decl name='int64_t' type-id='type-id-116' size-in-bits='64' hash='567f7af3a2d00f27' id='type-id-59'/>
-    <typedef-decl name='jdom_document_cb' type-id='type-id-9' size-in-bits='64' hash='f8fddf51e2fc1ee9' id='type-id-105'/>
-    <typedef-decl name='jdom_write_cb' type-id='type-id-7' size-in-bits='64' hash='a21bd4651ba60fcf' id='type-id-49'/>
-    <typedef-decl name='size_t' type-id='type-id-1' size-in-bits='64' hash='8b230c0ebd12548b' id='type-id-36'/>
-    <typedef-decl name='uint32_t' type-id='type-id-117' size-in-bits='32' hash='01b265816e53dd71' id='type-id-112'/>
-    <typedef-decl name='uint64_t' type-id='type-id-118' size-in-bits='64' hash='8b230c0ebd12548b' id='type-id-62'/>
-    <pointer-type-def type-id='type-id-62' size-in-bits='64' hash='b7047e26270e9fce' id='type-id-47'/>
-    <union-decl name='__anonymous_union__' visibility='default' size-in-bits='64' is-anonymous='yes' hash='a4bb448c67f50e13' id='type-id-114'>
+    <typedef-decl name='__int64_t' type-id='type-id-114' size-in-bits='64' hash='567f7af3a2d00f27' id='type-id-119'/>
+    <typedef-decl name='__uint32_t' type-id='type-id-40' size-in-bits='32' hash='01b265816e53dd71' id='type-id-120'/>
+    <typedef-decl name='__uint64_t' type-id='type-id-1' size-in-bits='64' hash='8b230c0ebd12548b' id='type-id-121'/>
+    <typedef-decl name='int64_t' type-id='type-id-119' size-in-bits='64' hash='567f7af3a2d00f27' id='type-id-62'/>
+    <typedef-decl name='jdom_match_cb' type-id='type-id-9' size-in-bits='64' hash='6df476c24a03a97f' id='type-id-90'/>
+    <typedef-decl name='jdom_write_cb' type-id='type-id-7' size-in-bits='64' hash='a21bd4651ba60fcf' id='type-id-52'/>
+    <typedef-decl name='size_t' type-id='type-id-1' size-in-bits='64' hash='8b230c0ebd12548b' id='type-id-39'/>
+    <typedef-decl name='uint32_t' type-id='type-id-120' size-in-bits='32' hash='01b265816e53dd71' id='type-id-115'/>
+    <typedef-decl name='uint64_t' type-id='type-id-121' size-in-bits='64' hash='8b230c0ebd12548b' id='type-id-65'/>
+    <pointer-type-def type-id='type-id-65' size-in-bits='64' hash='b7047e26270e9fce' id='type-id-50'/>
+    <union-decl name='__anonymous_union__' visibility='default' size-in-bits='64' is-anonymous='yes' hash='a4bb448c67f50e13' id='type-id-117'>
       <data-member access='public'>
         <var-decl name='b' type-id='type-id-5' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='i' type-id='type-id-59' visibility='default'/>
+        <var-decl name='i' type-id='type-id-62' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='u' type-id='type-id-62' visibility='default'/>
+        <var-decl name='u' type-id='type-id-65' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='d' type-id='type-id-31' visibility='default'/>
+        <var-decl name='d' type-id='type-id-34' visibility='default'/>
       </data-member>
       <data-member access='public'>
         <var-decl name='s' type-id='type-id-15' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='items' type-id='type-id-30' visibility='default'/>
+        <var-decl name='items' type-id='type-id-33' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='members' type-id='type-id-24' visibility='default'/>
+        <var-decl name='members' type-id='type-id-27' visibility='default'/>
       </data-member>
     </union-decl>
-    <union-decl name='__anonymous_union__' visibility='default' size-in-bits='8192' is-anonymous='yes' hash='93b7a6dbf9074bff' id='type-id-113'>
+    <union-decl name='__anonymous_union__' visibility='default' size-in-bits='8192' is-anonymous='yes' hash='93b7a6dbf9074bff' id='type-id-116'>
       <data-member access='public'>
-        <var-decl name='bytes' type-id='type-id-119' visibility='default'/>
+        <var-decl name='bytes' type-id='type-id-122' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='p' type-id='type-id-50' visibility='default'/>
+        <var-decl name='p' type-id='type-id-53' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='f' type-id='type-id-120' visibility='default'/>
+        <var-decl name='f' type-id='type-id-123' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='u' type-id='type-id-62' visibility='default'/>
+        <var-decl name='u' type-id='type-id-65' visibility='default'/>
       </data-member>
       <data-member access='public'>
-        <var-decl name='d' type-id='type-id-31' visibility='default'/>
-      </data-member>
-    </union-decl>
-    <union-decl name='__anonymous_union__' visibility='default' size-in-bits='36864' is-anonymous='yes' hash='9fa235290451b732' id='type-id-115'>
-      <data-member access='public'>
-        <var-decl name='bytes' type-id='type-id-121' visibility='default'/>
-      </data-member>
-      <data-member access='public'>
-        <var-decl name='p' type-id='type-id-50' visibility='default'/>
-      </data-member>
-      <data-member access='public'>
-        <var-decl name='f' type-id='type-id-120' visibility='default'/>
-      </data-member>
-      <data-member access='public'>
-        <var-decl name='u' type-id='type-id-62' visibility='default'/>
-      </data-member>
-      <data-member access='public'>
-        <var-decl name='d' type-id='type-id-31' visibility='default'/>
+        <var-decl name='d' type-id='type-id-34' visibility='default'/>
       </data-member>
     </union-decl>
-    <type-decl name='unnamed-enum-underlying-type-32' size-in-bits='32' alignment-in-bits='32' is-anonymous='yes' hash='c6ed5e1365fd2b09' id='type-id-34'/>
-    <type-decl name='unsigned char' size-in-bits='8' hash='6ebac62b3366db68' id='type-id-122'/>
-    <array-type-def dimensions='1' type-id='type-id-122' size-in-bits='8192' hash='29a0a537040cecd6' id='type-id-119'>
+    <union-decl name='__anonymous_union__' visibility='default' size-in-bits='36864' is-anonymous='yes' hash='9fa235290451b732' id='type-id-118'>
+      <data-member access='public'>
+        <var-decl name='bytes' type-id='type-id-124' visibility='default'/>
+      </data-member>
+      <data-member access='public'>
+        <var-decl name='p' type-id='type-id-53' visibility='default'/>
+      </data-member>
+      <data-member access='public'>
+        <var-decl name='f' type-id='type-id-123' visibility='default'/>
+      </data-member>
+      <data-member access='public'>
+        <var-decl name='u' type-id='type-id-65' visibility='default'/>
+      </data-member>
+      <data-member access='public'>
+        <var-decl name='d' type-id='type-id-34' visibility='default'/>
+      </data-member>
+    </union-decl>
+    <type-decl name='unnamed-enum-underlying-type-32' size-in-bits='32' alignment-in-bits='32' is-anonymous='yes' hash='c6ed5e1365fd2b09' id='type-id-37'/>
+    <type-decl name='unsigned char' size-in-bits='8' hash='6ebac62b3366db68' id='type-id-125'/>
+    <array-type-def dimensions='1' type-id='type-id-125' size-in-bits='8192' hash='29a0a537040cecd6' id='type-id-122'>
       <subrange length='1024' lower-bound='0' upper-bound='1023' type-id='type-id-1' size-in-bits='64' is-anonymous='yes' hash='3d55c71eae25bbb8' id='type-id-2'/>
     </array-type-def>
-    <array-type-def dimensions='1' type-id='type-id-122' size-in-bits='36864' hash='1f96619a0adc57f5' id='type-id-121'>
+    <array-type-def dimensions='1' type-id='type-id-125' size-in-bits='36864' hash='1f96619a0adc57f5' id='type-id-124'>
       <subrange length='4608' lower-bound='0' upper-bound='4607' type-id='type-id-1' size-in-bits='64' is-anonymous='yes' hash='063a9ed9a68b043b' id='type-id-3'/>
     </array-type-def>
-    <type-decl name='unsigned int' size-in-bits='32' hash='e66b43f97c38e87a' id='type-id-37'/>
+    <type-decl name='unsigned int' size-in-bits='32' hash='e66b43f97c38e87a' id='type-id-40'/>
     <type-decl name='unsigned long int' size-in-bits='64' hash='da551c1631705dfe' id='type-id-1'/>
-    <type-decl name='void' hash='8dcbc64750c3d4e3' id='type-id-101'/>
-    <pointer-type-def type-id='type-id-107' size-in-bits='64' hash='9e2dde4e1827ba48' id='type-id-120'/>
-    <pointer-type-def type-id='type-id-101' hash='19e246ce75ee6a42' id='type-id-50'/>
+    <type-decl name='void' hash='8dcbc64750c3d4e3' id='type-id-106'/>
+    <pointer-type-def type-id='type-id-110' size-in-bits='64' hash='9e2dde4e1827ba48' id='type-id-123'/>
+    <pointer-type-def type-id='type-id-106' hash='19e246ce75ee6a42' id='type-id-53'/>
   </abi-types>
   <abi-instr address-size='64' path='/home/dembones/code/github.com/brhamon/jstrm/jdom.c' language='LANG_C11'>
-      <function-decl name='jdom_array_remove' type-id='type-id-60' mangled-name='jdom_array_remove' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_remove'/>
-      <function-decl name='jdom_get_bool' type-id='type-id-42' mangled-name='jdom_get_bool' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_bool'/>
-      <function-decl name='jdom_get_double' type-id='type-id-43' mangled-name='jdom_get_double' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_double'/>
-      <function-decl name='jdom_get_int64' type-id='type-id-44' mangled-name='jdom_get_int64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_int64'/>
-      <function-decl name='jdom_get_uint64' type-id='type-id-46' mangled-name='jdom_get_uint64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_uint64'/>
-      <function-decl name='jdom_is_null' type-id='type-id-41' mangled-name='jdom_is_null' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_is_null'/>
-      <function-decl name='jdom_is_truncated' type-id='type-id-41' mangled-name='jdom_is_truncated' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_is_truncated'/>
-      <function-decl name='jdom_object_remove_at' type-id='type-id-60' mangled-name='jdom_object_remove_at' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_remove_at'/>
-      <function-decl name='jdom_parse_all' type-id='type-id-35' mangled-name='jdom_parse_all' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parse_all'/>
-      <function-decl name='jdom_parser_finish' type-id='type-id-63' mangled-name='jdom_parser_finish' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_finish'/>
-      <function-decl name='jdom_parser_update' type-id='type-id-65' mangled-name='jdom_parser_update' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_update'/>
-      <function-decl name='jdom_set_array' type-id='type-id-51' mangled-name='jdom_set_array' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_array'/>
-      <function-decl name='jdom_set_bool' type-id='type-id-54' mangled-name='jdom_set_bool' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_bool'/>
-      <function-decl name='jdom_set_copy' type-id='type-id-56' mangled-name='jdom_set_copy' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_copy'/>
-      <function-decl name='jdom_set_double' type-id='type-id-57' mangled-name='jdom_set_double' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_double'/>
-      <function-decl name='jdom_set_int64' type-id='type-id-58' mangled-name='jdom_set_int64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_int64'/>
-      <function-decl name='jdom_set_null' type-id='type-id-51' mangled-name='jdom_set_null' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_null'/>
-      <function-decl name='jdom_set_object' type-id='type-id-51' mangled-name='jdom_set_object' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_object'/>
-      <function-decl name='jdom_set_string' type-id='type-id-55' mangled-name='jdom_set_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_string'/>
-      <function-decl name='jdom_set_uint64' type-id='type-id-61' mangled-name='jdom_set_uint64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_uint64'/>
-      <function-decl name='jdom_write' type-id='type-id-48' mangled-name='jdom_write' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_write'/>
-      <function-decl name='jdom_writer_begin_array' type-id='type-id-66' mangled-name='jdom_writer_begin_array' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_begin_array'/>
-      <function-decl name='jdom_writer_begin_object' type-id='type-id-66' mangled-name='jdom_writer_begin_object' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_begin_object'/>
-      <function-decl name='jdom_writer_bool' type-id='type-id-68' mangled-name='jdom_writer_bool' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_bool'/>
-      <function-decl name='jdom_writer_double' type-id='type-id-71' mangled-name='jdom_writer_double' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_double'/>
-      <function-decl name='jdom_writer_end_array' type-id='type-id-66' mangled-name='jdom_writer_end_array' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_end_array'/>
-      <function-decl name='jdom_writer_end_object' type-id='type-id-66' mangled-name='jdom_writer_end_object' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_end_object'/>
-      <function-decl name='jdom_writer_finish' type-id='type-id-66' mangled-name='jdom_writer_finish' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_finish'/>
-      <function-decl name='jdom_writer_int64' type-id='type-id-72' mangled-name='jdom_writer_int64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_int64'/>
-      <function-decl name='jdom_writer_key' type-id='type-id-69' mangled-name='jdom_writer_key' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_key'/>
-      <function-decl name='jdom_writer_null' type-id='type-id-66' mangled-name='jdom_writer_null' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_null'/>
-      <function-decl name='jdom_writer_string' type-id='type-id-69' mangled-name='jdom_writer_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_string'/>
-      <function-decl name='jdom_writer_uint64' type-id='type-id-73' mangled-name='jdom_writer_uint64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_uint64'/>
-      <function-decl name='jdom_writer_value' type-id='type-id-70' mangled-name='jdom_writer_value' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_value'/>
-      <function-decl name='jdom_write_string' type-id='type-id-74' mangled-name='jdom_write_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_write_string'/>
-      <function-decl name='jdom_get_string' type-id='type-id-75' mangled-name='jdom_get_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_string'/>
-      <function-decl name='jdom_strerror' type-id='type-id-76' mangled-name='jdom_strerror' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_strerror'/>
-      <function-decl name='jdom_parser_error' type-id='type-id-78' mangled-name='jdom_parser_error' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_error'/>
-      <function-decl name='jdom_object_begin' type-id='type-id-79' mangled-name='jdom_object_begin' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_begin'/>
-      <function-decl name='jdom_object_end' type-id='type-id-79' mangled-name='jdom_object_end' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_end'/>
-      <function-decl name='jdom_array_begin' type-id='type-id-81' mangled-name='jdom_array_begin' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_begin'/>
-      <function-decl name='jdom_array_end' type-id='type-id-81' mangled-name='jdom_array_end' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_end'/>
-      <function-decl name='jdom_array_get' type-id='type-id-84' mangled-name='jdom_array_get' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_get'/>
-      <function-decl name='jdom_object_get' type-id='type-id-82' mangled-name='jdom_object_get' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_get'/>
-      <function-decl name='jdom_object_getn' type-id='type-id-83' mangled-name='jdom_object_getn' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_getn'/>
-      <function-decl name='jdom_pointer' type-id='type-id-82' mangled-name='jdom_pointer' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_pointer'/>
-      <function-decl name='jdom_pointern' type-id='type-id-83' mangled-name='jdom_pointern' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_pointern'/>
-      <function-decl name='jdom_root' type-id='type-id-80' mangled-name='jdom_root' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_root'/>
-      <function-decl name='jdom_double_precision' type-id='type-id-85' mangled-name='jdom_double_precision' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_double_precision'/>
-      <function-decl name='jdom_clone' type-id='type-id-87' mangled-name='jdom_clone' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_clone'/>
-      <function-decl name='jdom_doc_new' type-id='type-id-88' mangled-name='jdom_doc_new' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_new'/>
-      <function-decl name='jdom_parse' type-id='type-id-86' mangled-name='jdom_parse' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parse'/>
-      <function-decl name='jdom_truncated_type' type-id='type-id-89' mangled-name='jdom_truncated_type' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_truncated_type'/>
-      <function-decl name='jdom_type' type-id='type-id-89' mangled-name='jdom_type' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_type'/>
-      <function-decl name='jdom_array_append' type-id='type-id-91' mangled-name='jdom_array_append' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_append'/>
-      <function-decl name='jdom_array_insert' type-id='type-id-94' mangled-name='jdom_array_insert' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_insert'/>
-      <function-decl name='jdom_mut' type-id='type-id-90' mangled-name='jdom_mut' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_mut'/>
-      <function-decl name='jdom_object_add' type-id='type-id-92' mangled-name='jdom_object_add' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_add'/>
-      <function-decl name='jdom_object_addn' type-id='type-id-93' mangled-name='jdom_object_addn' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_addn'/>
-      <function-decl name='jdom_object_put' type-id='type-id-92' mangled-name='jdom_object_put' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_put'/>
-      <function-decl name='jdom_object_putn' type-id='type-id-93' mangled-name='jdom_object_putn' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_putn'/>
-      <function-decl name='jdom_array_size' type-id='type-id-97' mangled-name='jdom_array_size' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_size'/>
-      <function-decl name='jdom_doc_index' type-id='type-id-95' mangled-name='jdom_doc_index' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_index'/>
-      <function-decl name='jdom_doc_memory' type-id='type-id-95' mangled-name='jdom_doc_memory' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_memory'/>
-      <function-decl name='jdom_doc_truncated' type-id='type-id-95' mangled-name='jdom_doc_truncated' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_truncated'/>
-      <function-decl name='jdom_doc_warnings' type-id='type-id-95' mangled-name='jdom_doc_warnings' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_warnings'/>
-      <function-decl name='jdom_object_remove' type-id='type-id-98' mangled-name='jdom_object_remove' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_remove'/>
-      <function-decl name='jdom_object_removen' type-id='type-id-99' mangled-name='jdom_object_removen' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_removen'/>
-      <function-decl name='jdom_object_size' type-id='type-id-97' mangled-name='jdom_object_size' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_size'/>
-      <function-decl name='jdom_parser_documents' type-id='type-id-96' mangled-name='jdom_parser_documents' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_documents'/>
-      <function-decl name='jdom_parser_skipped' type-id='type-id-96' mangled-name='jdom_parser_skipped' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_skipped'/>
-      <function-decl name='jdom_truncated_size' type-id='type-id-97' mangled-name='jdom_truncated_size' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_truncated_size'/>
-      <function-decl name='jdom_doc_free' type-id='type-id-100' mangled-name='jdom_doc_free' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_free'/>
-      <function-decl name='jdom_free' type-id='type-id-108' mangled-name='jdom_free' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_free'/>
-      <function-decl name='jdom_parser_init' type-id='type-id-104' mangled-name='jdom_parser_init' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_init'/>
-      <function-decl name='jdom_parser_set_max_depth' type-id='type-id-103' mangled-name='jdom_parser_set_max_depth' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_set_max_depth'/>
-      <function-decl name='jdom_parser_set_max_string' type-id='type-id-102' mangled-name='jdom_parser_set_max_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_set_max_string'/>
-      <function-decl name='jdom_writer_init' type-id='type-id-106' mangled-name='jdom_writer_init' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_init'/>
+      <function-decl name='jdom_array_remove' type-id='type-id-63' mangled-name='jdom_array_remove' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_remove'/>
+      <function-decl name='jdom_get_bool' type-id='type-id-45' mangled-name='jdom_get_bool' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_bool'/>
+      <function-decl name='jdom_get_double' type-id='type-id-46' mangled-name='jdom_get_double' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_double'/>
+      <function-decl name='jdom_get_int64' type-id='type-id-47' mangled-name='jdom_get_int64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_int64'/>
+      <function-decl name='jdom_get_uint64' type-id='type-id-49' mangled-name='jdom_get_uint64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_uint64'/>
+      <function-decl name='jdom_is_null' type-id='type-id-44' mangled-name='jdom_is_null' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_is_null'/>
+      <function-decl name='jdom_is_truncated' type-id='type-id-44' mangled-name='jdom_is_truncated' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_is_truncated'/>
+      <function-decl name='jdom_object_remove_at' type-id='type-id-63' mangled-name='jdom_object_remove_at' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_remove_at'/>
+      <function-decl name='jdom_parse_all' type-id='type-id-38' mangled-name='jdom_parse_all' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parse_all'/>
+      <function-decl name='jdom_parser_finish' type-id='type-id-66' mangled-name='jdom_parser_finish' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_finish'/>
+      <function-decl name='jdom_parser_update' type-id='type-id-68' mangled-name='jdom_parser_update' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_update'/>
+      <function-decl name='jdom_set_array' type-id='type-id-54' mangled-name='jdom_set_array' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_array'/>
+      <function-decl name='jdom_set_bool' type-id='type-id-57' mangled-name='jdom_set_bool' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_bool'/>
+      <function-decl name='jdom_set_copy' type-id='type-id-59' mangled-name='jdom_set_copy' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_copy'/>
+      <function-decl name='jdom_set_double' type-id='type-id-60' mangled-name='jdom_set_double' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_double'/>
+      <function-decl name='jdom_set_int64' type-id='type-id-61' mangled-name='jdom_set_int64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_int64'/>
+      <function-decl name='jdom_set_null' type-id='type-id-54' mangled-name='jdom_set_null' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_null'/>
+      <function-decl name='jdom_set_object' type-id='type-id-54' mangled-name='jdom_set_object' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_object'/>
+      <function-decl name='jdom_set_string' type-id='type-id-58' mangled-name='jdom_set_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_string'/>
+      <function-decl name='jdom_set_uint64' type-id='type-id-64' mangled-name='jdom_set_uint64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_set_uint64'/>
+      <function-decl name='jdom_write' type-id='type-id-51' mangled-name='jdom_write' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_write'/>
+      <function-decl name='jdom_writer_begin_array' type-id='type-id-69' mangled-name='jdom_writer_begin_array' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_begin_array'/>
+      <function-decl name='jdom_writer_begin_object' type-id='type-id-69' mangled-name='jdom_writer_begin_object' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_begin_object'/>
+      <function-decl name='jdom_writer_bool' type-id='type-id-71' mangled-name='jdom_writer_bool' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_bool'/>
+      <function-decl name='jdom_writer_double' type-id='type-id-74' mangled-name='jdom_writer_double' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_double'/>
+      <function-decl name='jdom_writer_end_array' type-id='type-id-69' mangled-name='jdom_writer_end_array' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_end_array'/>
+      <function-decl name='jdom_writer_end_object' type-id='type-id-69' mangled-name='jdom_writer_end_object' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_end_object'/>
+      <function-decl name='jdom_writer_finish' type-id='type-id-69' mangled-name='jdom_writer_finish' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_finish'/>
+      <function-decl name='jdom_writer_int64' type-id='type-id-75' mangled-name='jdom_writer_int64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_int64'/>
+      <function-decl name='jdom_writer_key' type-id='type-id-72' mangled-name='jdom_writer_key' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_key'/>
+      <function-decl name='jdom_writer_null' type-id='type-id-69' mangled-name='jdom_writer_null' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_null'/>
+      <function-decl name='jdom_writer_string' type-id='type-id-72' mangled-name='jdom_writer_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_string'/>
+      <function-decl name='jdom_writer_uint64' type-id='type-id-76' mangled-name='jdom_writer_uint64' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_uint64'/>
+      <function-decl name='jdom_writer_value' type-id='type-id-73' mangled-name='jdom_writer_value' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_value'/>
+      <function-decl name='jdom_write_string' type-id='type-id-77' mangled-name='jdom_write_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_write_string'/>
+      <function-decl name='jdom_get_string' type-id='type-id-78' mangled-name='jdom_get_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_get_string'/>
+      <function-decl name='jdom_strerror' type-id='type-id-79' mangled-name='jdom_strerror' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_strerror'/>
+      <function-decl name='jdom_parser_error' type-id='type-id-81' mangled-name='jdom_parser_error' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_error'/>
+      <function-decl name='jdom_object_begin' type-id='type-id-82' mangled-name='jdom_object_begin' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_begin'/>
+      <function-decl name='jdom_object_end' type-id='type-id-82' mangled-name='jdom_object_end' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_end'/>
+      <function-decl name='jdom_array_begin' type-id='type-id-84' mangled-name='jdom_array_begin' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_begin'/>
+      <function-decl name='jdom_array_end' type-id='type-id-84' mangled-name='jdom_array_end' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_end'/>
+      <function-decl name='jdom_array_get' type-id='type-id-87' mangled-name='jdom_array_get' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_get'/>
+      <function-decl name='jdom_object_get' type-id='type-id-85' mangled-name='jdom_object_get' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_get'/>
+      <function-decl name='jdom_object_getn' type-id='type-id-86' mangled-name='jdom_object_getn' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_getn'/>
+      <function-decl name='jdom_pointer' type-id='type-id-85' mangled-name='jdom_pointer' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_pointer'/>
+      <function-decl name='jdom_pointern' type-id='type-id-86' mangled-name='jdom_pointern' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_pointern'/>
+      <function-decl name='jdom_root' type-id='type-id-83' mangled-name='jdom_root' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_root'/>
+      <function-decl name='jdom_double_precision' type-id='type-id-88' mangled-name='jdom_double_precision' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_double_precision'/>
+      <function-decl name='jdom_parser_match' type-id='type-id-89' mangled-name='jdom_parser_match' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_match'/>
+      <function-decl name='jdom_clone' type-id='type-id-92' mangled-name='jdom_clone' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_clone'/>
+      <function-decl name='jdom_doc_new' type-id='type-id-93' mangled-name='jdom_doc_new' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_new'/>
+      <function-decl name='jdom_parse' type-id='type-id-91' mangled-name='jdom_parse' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parse'/>
+      <function-decl name='jdom_truncated_type' type-id='type-id-94' mangled-name='jdom_truncated_type' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_truncated_type'/>
+      <function-decl name='jdom_type' type-id='type-id-94' mangled-name='jdom_type' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_type'/>
+      <function-decl name='jdom_array_append' type-id='type-id-96' mangled-name='jdom_array_append' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_append'/>
+      <function-decl name='jdom_array_insert' type-id='type-id-99' mangled-name='jdom_array_insert' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_insert'/>
+      <function-decl name='jdom_mut' type-id='type-id-95' mangled-name='jdom_mut' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_mut'/>
+      <function-decl name='jdom_object_add' type-id='type-id-97' mangled-name='jdom_object_add' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_add'/>
+      <function-decl name='jdom_object_addn' type-id='type-id-98' mangled-name='jdom_object_addn' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_addn'/>
+      <function-decl name='jdom_object_put' type-id='type-id-97' mangled-name='jdom_object_put' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_put'/>
+      <function-decl name='jdom_object_putn' type-id='type-id-98' mangled-name='jdom_object_putn' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_putn'/>
+      <function-decl name='jdom_array_size' type-id='type-id-102' mangled-name='jdom_array_size' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_array_size'/>
+      <function-decl name='jdom_doc_index' type-id='type-id-100' mangled-name='jdom_doc_index' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_index'/>
+      <function-decl name='jdom_doc_memory' type-id='type-id-100' mangled-name='jdom_doc_memory' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_memory'/>
+      <function-decl name='jdom_doc_truncated' type-id='type-id-100' mangled-name='jdom_doc_truncated' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_truncated'/>
+      <function-decl name='jdom_doc_warnings' type-id='type-id-100' mangled-name='jdom_doc_warnings' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_warnings'/>
+      <function-decl name='jdom_object_remove' type-id='type-id-103' mangled-name='jdom_object_remove' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_remove'/>
+      <function-decl name='jdom_object_removen' type-id='type-id-104' mangled-name='jdom_object_removen' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_removen'/>
+      <function-decl name='jdom_object_size' type-id='type-id-102' mangled-name='jdom_object_size' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_object_size'/>
+      <function-decl name='jdom_parser_documents' type-id='type-id-101' mangled-name='jdom_parser_documents' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_documents'/>
+      <function-decl name='jdom_parser_skipped' type-id='type-id-101' mangled-name='jdom_parser_skipped' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_skipped'/>
+      <function-decl name='jdom_truncated_size' type-id='type-id-102' mangled-name='jdom_truncated_size' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_truncated_size'/>
+      <function-decl name='jdom_doc_free' type-id='type-id-105' mangled-name='jdom_doc_free' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_doc_free'/>
+      <function-decl name='jdom_free' type-id='type-id-111' mangled-name='jdom_free' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_free'/>
+      <function-decl name='jdom_parser_init' type-id='type-id-108' mangled-name='jdom_parser_init' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_init'/>
+      <function-decl name='jdom_parser_set_max_depth' type-id='type-id-108' mangled-name='jdom_parser_set_max_depth' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_set_max_depth'/>
+      <function-decl name='jdom_parser_set_max_string' type-id='type-id-107' mangled-name='jdom_parser_set_max_string' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_parser_set_max_string'/>
+      <function-decl name='jdom_writer_init' type-id='type-id-109' mangled-name='jdom_writer_init' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='jdom_writer_init'/>
   </abi-instr>
 </abi-corpus>

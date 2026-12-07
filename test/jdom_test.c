@@ -440,8 +440,9 @@ struct collect {
     bool stop_after_first;
 };
 
-static bool collect_doc(void *cargo, const struct jdom_doc *doc)
+static bool collect_doc(void *cargo, const struct jdom_match *m)
 {
+    const struct jdom_doc *doc = m->doc;
     struct collect *c = cargo;
     char *s = jdom_write_string(jdom_root(doc), 0, NULL);
     c->n += (size_t)snprintf(c->out + c->n, sizeof(c->out) - c->n, "%zu:%s%s ",
@@ -460,7 +461,8 @@ static const char *stream(const char *name, const char *json, unsigned flags)
         struct collect c;
         memset(&c, 0, sizeof(c));
         struct jdom_parser p;
-        jdom_parser_init(&p, flags, collect_doc, &c);
+        jdom_parser_init(&p, flags);
+        jdom_parser_match(&p, ".", 0, collect_doc, &c, NULL);
         size_t step = chunk ? chunk : (sz ? sz : 1);
         for (size_t ofs = 0; ofs < sz; ofs += step) {
             if (!jdom_parser_update(&p, json + ofs, sz - ofs < step ? sz - ofs : step)) break;
@@ -500,13 +502,15 @@ static void stream_tests(void)
     memset(&c, 0, sizeof(c));
     c.stop_after_first = true;
     struct jdom_parser p;
-    jdom_parser_init(&p, JSTRM_MULTI_VALUE, collect_doc, &c);
+    jdom_parser_init(&p, JSTRM_MULTI_VALUE);
+    jdom_parser_match(&p, ".", 0, collect_doc, &c, NULL);
     jdom_parser_update(&p, "[1] [2] [3]", 11);
     CHECK("stopped", !jdom_parser_finish(&p) && jdom_parser_error(&p)->code == jstrm_err_cancel &&
                          jdom_parser_documents(&p) == 1);
     /* string limit */
     memset(&c, 0, sizeof(c));
-    jdom_parser_init(&p, 0, collect_doc, &c);
+    jdom_parser_init(&p, 0);
+    jdom_parser_match(&p, ".", 0, collect_doc, &c, NULL);
     jdom_parser_set_max_string(&p, 3);
     jdom_parser_update(&p, "[\"abcd\"]", 8);
     CHECK("max string", !jdom_parser_finish(&p) &&
@@ -526,9 +530,9 @@ static void stream_tests(void)
                           strcmp(jdom_strerror(jstrm_err_syntax), "syntax error") == 0);
 }
 
-static bool count_docs(void *cargo, const struct jdom_doc *doc)
+static bool count_docs(void *cargo, const struct jdom_match *m)
 {
-    (void)doc;
+    (void)m;
     ++*(int *)cargo;
     return true;
 }
@@ -553,7 +557,8 @@ static void reserved_flag_tests(void)
         jdom_doc_free(d);
         int n = 0;
         struct jdom_parser p;
-        jdom_parser_init(&p, jdom_bits[i] | JSTRM_RECOVER_LINES, count_docs, &n);
+        jdom_parser_init(&p, jdom_bits[i] | JSTRM_RECOVER_LINES);
+        jdom_parser_match(&p, ".", 0, count_docs, &n, NULL);
         bool updated = jdom_parser_update(&p, "1\n2\n", 4);
         bool finished = jdom_parser_finish(&p);
         CHECK("reserved jdom bits: parser", !updated && !finished && n == 0 &&
@@ -870,8 +875,9 @@ static void modify_tests(void)
 
 }
 
-static bool try_edit_borrowed(void *cargo, const struct jdom_doc *doc)
+static bool try_edit_borrowed(void *cargo, const struct jdom_match *m)
 {
+    const struct jdom_doc *doc = m->doc;
     bool *refused = cargo;
     struct jdom_doc *d = (struct jdom_doc *)doc; /* (a caller casting away const) */
     *refused = jdom_mut(d, jdom_root(doc)) == NULL && !jdom_set_null(d, (struct jdom_value *)jdom_root(doc));
@@ -882,7 +888,8 @@ static void borrowed_tests(void)
 {
     bool refused = false;
     struct jdom_parser p;
-    jdom_parser_init(&p, 0, try_edit_borrowed, &refused);
+    jdom_parser_init(&p, 0);
+    jdom_parser_match(&p, ".", 0, try_edit_borrowed, &refused, NULL);
     jdom_parser_update(&p, "[1]", 3);
     jdom_parser_finish(&p);
     CHECK("borrowed documents refuse edits", refused);
@@ -1228,6 +1235,322 @@ static void edit_alloc_failure_tests(void)
     jdom_doc_free(d);
 }
 
+/* what the "." match saw of a document */
+struct memory {
+    size_t bytes, items;
+};
+
+static bool record_memory(void *cargo, const struct jdom_match *m)
+{
+    struct memory *mem = cargo;
+    mem->bytes = jdom_doc_memory(m->doc);
+    mem->items = jdom_array_size(jdom_object_get(m->value, "data"));
+    return true;
+}
+
+/* ------------------------------------------------------------- matches */
+
+/* What the match callbacks saw, one entry per callback:
+ *   p<pattern> d<document> i<index> k<key> =<value>   (i and k when set) */
+struct match_log {
+    char out[16384];
+    size_t n;
+    int stop_at; /* if nonzero, the callback for this entry returns false */
+    int calls;
+};
+
+static bool log_match(void *cargo, const struct jdom_match *m)
+{
+    struct match_log *lg = cargo;
+    char where[64] = "";
+    if (m->index != SIZE_MAX) snprintf(where, sizeof(where), " i%zu", m->index);
+    if (lg->n < sizeof(lg->out)) {
+        lg->n += (size_t)snprintf(lg->out + lg->n, sizeof(lg->out) - lg->n, "%sp%d d%zu%s%s%.*s%s =%s",
+                                  lg->n ? "; " : "", m->pattern, m->document, where,
+                                  m->key ? " k" : "", m->key ? (int)m->key_len : 0,
+                                  m->key ? m->key : "", m->doc ? " doc" : "", wr(m->value, 0));
+    }
+    return ++lg->calls != lg->stop_at;
+}
+
+/* Parse json with patterns (each "!pattern" detaches), whole and then a
+ * byte at a time, and return the log with the outcome; the two runs must
+ * agree. */
+static const char *match_run(const char *name, const char *json, unsigned flags,
+                             const char *const *patterns, int stop_at)
+{
+    static char first[20000];
+    size_t sz = strlen(json);
+    for (size_t chunk = 0; chunk <= 1; ++chunk) {
+        static struct match_log lg;
+        memset(&lg, 0, sizeof(lg));
+        lg.stop_at = stop_at;
+        struct jdom_parser p;
+        jdom_parser_init(&p, flags);
+        for (int i = 0; patterns[i] != NULL; ++i) {
+            bool detach = patterns[i][0] == '!';
+            int id = jdom_parser_match(&p, patterns[i] + detach, detach ? JDOM_MATCH_DETACH : 0,
+                                       log_match, &lg, NULL);
+            if (id != i) fail(name, "pattern %s got id %d", patterns[i], id);
+        }
+        size_t step = chunk ? 1 : (sz ? sz : 1);
+        for (size_t ofs = 0; ofs < sz; ofs += step) {
+            if (!jdom_parser_update(&p, json + ofs, sz - ofs < step ? sz - ofs : step)) break;
+        }
+        bool ok = jdom_parser_finish(&p);
+        char result[20000];
+        snprintf(result, sizeof(result), "%s | %s E%d", lg.out, ok ? "OK" : "FAIL", jdom_parser_error(&p)->code);
+        if (chunk == 0) {
+            memcpy(first, result, sizeof(first));
+        } else if (strcmp(result, first) != 0) {
+            fail(name, "a byte at a time differs:\n  whole: %s\n  bytes: %s", first, result);
+        }
+    }
+    return first;
+}
+
+#define PATTERNS(...) ((const char *const[]){__VA_ARGS__, NULL})
+
+/* jdom_parser_match's result for one pattern: the id, or "E<code>@<offset>" */
+static const char *compile_result(const char *pattern, unsigned options)
+{
+    static char out[64];
+    struct jdom_parser p;
+    struct jdom_error err;
+    jdom_parser_init(&p, 0);
+    int id = jdom_parser_match(&p, pattern, options, NULL, NULL, &err);
+    if (id >= 0) {
+        snprintf(out, sizeof(out), "%d", id);
+    } else {
+        snprintf(out, sizeof(out), "E%d@%zu", err.code, err.offset);
+        if (err.col != err.offset + 1 || err.line != 1 || err.message[0] == 0) {
+            fail("pattern error", "%s: line %zu col %zu", pattern, err.line, err.col);
+        }
+    }
+    jdom_parser_finish(&p);
+    return out;
+}
+
+static void pattern_syntax_tests(void)
+{
+    static const char *const good[] = {
+        ".", ".a", ".[\"a\"]", ".\"a\"", ".a[0]", ".a.[0]", ".[]", ".a[]", ".[][]", ".a_1.B2",
+        ".[\"a b\"][]", ".[\"\\u00e9\"]", ".[\"\"]", ".\"\\u0000\"", ".[18446744073709551615]",
+        ".\"\\ud83d\\ude00\"", ".[\"]\"]", ".[\"\\\"\"]", "._",
+    };
+    for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i) {
+        check_str(good[i], compile_result(good[i], 0), "0");
+    }
+    static const struct {
+        const char *pattern;
+        const char *expect;
+    } bad[] = {
+        {"", "E103@0"},           {"a", "E103@0"},          {"[0]", "E103@0"},
+        {"..", "E103@1"},         {".a.", "E103@3"},        {".[", "E103@2"},
+        {".[01]", "E103@2"},      {".[-1]", "E103@2"},      {".[1:2]", "E103@3"},
+        {". a", "E103@1"},        {".a b", "E103@2"},       {".[\"x", "E103@2"},
+        {".\"x", "E103@1"},       {".a|.b", "E103@2"},      {".1a", "E103@1"},
+        {".[0", "E103@3"},        {".[\"a\"", "E103@5"},    {".a[]b", "E103@4"},
+        {".[\"\\q\"]", "E103@4"}, {".[\"\xff\"]", "E103@3"}, {".[\"\\ud800\"]", "E103@9"},
+        {".[\"a\nb\"]", "E103@4"}, {".[99999999999999999999999]", "E103@2"}, {".é", "E103@1"},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        check_str(bad[i].pattern, compile_result(bad[i].pattern, 0), bad[i].expect);
+    }
+    check_str("unknown options", compile_result(".a", 2u), "E102@0");
+    check_str("detach option", compile_result(".a", JDOM_MATCH_DETACH), "0");
+
+    struct jdom_parser p;
+    struct jdom_error err;
+    jdom_parser_init(&p, 0);
+    CHECK("NULL pattern", jdom_parser_match(&p, NULL, 0, NULL, NULL, &err) == -1 &&
+                              err.code == jdom_err_pattern);
+    CHECK("NULL err", jdom_parser_match(&p, "x", 0, NULL, NULL, NULL) == -1);
+    bool all = true;
+    for (int i = 0; i < 64; ++i) all = all && jdom_parser_match(&p, ".a", 0, NULL, NULL, NULL) == i;
+    CHECK("64 patterns", all);
+    CHECK("65th pattern", jdom_parser_match(&p, ".a", 0, NULL, NULL, &err) == -1 &&
+                              err.code == jdom_err_pattern);
+    jdom_parser_finish(&p);
+
+    jdom_parser_init(&p, 0);
+    jdom_parser_update(&p, "[", 1);
+    CHECK("too late", jdom_parser_match(&p, ".a", 0, NULL, NULL, &err) == -1 &&
+                          err.code == jdom_err_pattern);
+    jdom_parser_finish(&p);
+    jdom_parser_init(&p, 1u << 30); /* the parser's own error doesn't stop registration */
+    CHECK("after a flags error", jdom_parser_match(&p, ".a", 0, NULL, NULL, NULL) == 0);
+    CHECK("flags error stands", !jdom_parser_finish(&p) && jdom_parser_error(&p)->code == jdom_err_flags);
+}
+
+static void match_tests(void)
+{
+    const char *ab = "{\"a\":42,\"b\":[1,2,3]}";
+    /* the design's example (notes/dom-design.md, Matches) */
+    check_str("example .b[]", match_run("example .b[]", ab, 0, PATTERNS(".b[]"), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =2; p0 d0 i2 =3 | OK E0");
+    check_str("example .b", match_run("example .b", ab, 0, PATTERNS(".b"), 0),
+              "p0 d0 i1 kb =[1,2,3] | OK E0");
+    check_str("example .[\"b\"][]", match_run("example .[\"b\"][]", ab, 0, PATTERNS(".[\"b\"][]"), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =2; p0 d0 i2 =3 | OK E0");
+    check_str("example both", match_run("example both", ab, 0, PATTERNS(".b[]", ".b"), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =2; p0 d0 i2 =3; p1 d0 i1 kb =[1,2,3] | OK E0");
+    check_str("example detach", match_run("example detach", ab, 0, PATTERNS("!.b[]", ".b", "."), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =2; p0 d0 i2 =3; p1 d0 i1 kb =[]; p2 d0 doc ={\"a\":42,\"b\":[]} | OK E0");
+    check_str("example .", match_run("example .", ab, 0, PATTERNS(".b[]", "."), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =2; p0 d0 i2 =3; p1 d0 doc ={\"a\":42,\"b\":[1,2,3]} | OK E0");
+    check_str("example .a[]", match_run("example .a[]", ab, 0, PATTERNS(".a[]"), 0), " | OK E0");
+
+    /* [] covers object members; [N] only arrays; names only objects */
+    check_str("[] on an object", match_run("[] obj", ab, 0, PATTERNS(".[]"), 0),
+              "p0 d0 i0 ka =42; p0 d0 i1 kb =[1,2,3] | OK E0");
+    check_str("[N]", match_run("[N]", "[[1,2],{\"0\":3}]", 0, PATTERNS(".[][1]", ".[][0]", ".[1].[\"0\"]"), 0),
+              "p1 d0 i0 =1; p0 d0 i1 =2; p2 d0 i0 k0 =3 | OK E0");
+    check_str("name on an array", match_run("name on array", "[1]", 0, PATTERNS(".a", ".[\"0\"]"), 0), " | OK E0");
+    check_str("deep path", match_run("deep", "{\"a\":{\"b\":{\"c\":[true,null]}},\"c\":1}", 0,
+                                     PATTERNS(".a.b.c[1]", ".a.b", ".c"), 0),
+              "p0 d0 i1 =null; p1 d0 i0 kb ={\"c\":[true,null]}; p2 d0 i1 kc =1 | OK E0");
+    check_str("escaped keys", match_run("escaped keys", "{\"a\\u0062\":1,\"\\u00e9\":2}", 0,
+                                        PATTERNS(".ab", ".[\"\\u00e9\"]", ".\"é\""), 0),
+              "p0 d0 i0 kab =1; p1 d0 i1 ké =2; p2 d0 i1 ké =2 | OK E0");
+    /* innermost first; one value, several patterns: registration order */
+    check_str("order", match_run("order", "[[1]]", 0, PATTERNS(".[]", ".[][]", ".[][0]", "."), 0),
+              "p1 d0 i0 =1; p2 d0 i0 =1; p0 d0 i0 =[1]; p3 d0 doc =[[1]] | OK E0");
+    /* documents */
+    check_str("documents", match_run("documents", "[1] 2 {\"a\":[3]}", JSTRM_MULTI_VALUE,
+                                     PATTERNS(".[]", ".", ".a[]"), 0),
+              "p0 d0 i0 =1; p1 d0 doc =[1]; p1 d1 doc =2; p2 d2 i0 =3; p0 d2 i0 ka =[3]; "
+              "p1 d2 doc ={\"a\":[3]} | OK E0");
+    /* matches fire before the document is known to be good; "." only for good ones */
+    check_str("recover lines", match_run("recover", "[1,2]\n[3,x]\n[4]\n", JSTRM_RECOVER_LINES,
+                                         PATTERNS(".[]", "."), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =2; p1 d0 doc =[1,2]; p0 d1 i0 =3; p0 d1 i0 =4; p1 d1 doc =[4] | OK E0");
+    check_str("error later", match_run("error later", "[1,2,x]", 0, PATTERNS(".[]", "."), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =2 | FAIL E7");
+    /* stopping */
+    check_str("stop", match_run("stop", "[1,2,3]", 0, PATTERNS(".[]"), 2),
+              "p0 d0 i0 =1; p0 d0 i1 =2 | FAIL E9");
+    check_str("stop at .", match_run("stop at .", "1 2", JSTRM_MULTI_VALUE, PATTERNS("."), 1),
+              "p0 d0 doc =1 | FAIL E9");
+    /* duplicate keys: dropped values don't fire, replacing ones do */
+    const char *dup = "{\"a\":1,\"b\":0,\"a\":2}";
+    check_str("dup keep", match_run("dup keep", dup, 0, PATTERNS(".a", "."), 0),
+              "p0 d0 i0 ka =1; p0 d0 i2 ka =2; p1 d0 doc ={\"a\":1,\"b\":0,\"a\":2} | OK E0");
+    check_str("dup first wins", match_run("dup first", dup, JDOM_DUP_FIRST_WINS, PATTERNS(".a", "."), 0),
+              "p0 d0 i0 ka =1; p1 d0 doc ={\"a\":1,\"b\":0} | OK E0");
+    check_str("dup first wins, nested", match_run("dup first nested", "{\"a\":[1],\"a\":[2]}", JDOM_DUP_FIRST_WINS,
+                                                  PATTERNS(".a[]", ".[]", "."), 0),
+              "p0 d0 i0 =1; p1 d0 i0 ka =[1]; p2 d0 doc ={\"a\":[1]} | OK E0");
+    check_str("dup last wins", match_run("dup last", dup, JDOM_DUP_LAST_WINS, PATTERNS(".a", "."), 0),
+              "p0 d0 i0 ka =1; p0 d0 i2 ka =2; p1 d0 doc ={\"a\":2,\"b\":0} | OK E0");
+    /* detach */
+    check_str("detach counts", match_run("detach counts", "[10,20,30]", 0, PATTERNS("!.[]", "."), 0),
+              "p0 d0 i0 =10; p0 d0 i1 =20; p0 d0 i2 =30; p1 d0 doc =[] | OK E0");
+    check_str("detach drops", match_run("detach drops", "{\"big\":[\"x\",{\"y\":[1]}],\"k\":\"v\"}", 0,
+                                        PATTERNS("!.big", "."), 0),
+              "p0 d0 i0 kbig =[\"x\",{\"y\":[1]}]; p1 d0 doc ={\"k\":\"v\"} | OK E0");
+    check_str("detach some", match_run("detach some", "[{\"id\":1},{\"id\":2},{\"id\":3}]", 0,
+                                       PATTERNS("!.[1]", ".[].id", "."), 0),
+              "p1 d0 i0 kid =1; p1 d0 i0 kid =2; p0 d0 i1 ={\"id\":2}; p1 d0 i0 kid =3; "
+              "p2 d0 doc =[{\"id\":1},{\"id\":3}] | OK E0");
+    check_str("detach last wins", match_run("detach last", dup, JDOM_DUP_LAST_WINS, PATTERNS("!.a", "."), 0),
+              "p0 d0 i0 ka =1; p0 d0 i2 ka =2; p1 d0 doc ={\"b\":0} | OK E0");
+    check_str("detach multi", match_run("detach multi", "[1,[2]] [3]", JSTRM_MULTI_VALUE,
+                                        PATTERNS("!.[]", "."), 0),
+              "p0 d0 i0 =1; p0 d0 i1 =[2]; p1 d0 doc =[]; p0 d1 i0 =3; p1 d1 doc =[] | OK E0");
+
+    /* a detached member leaves duplicate checking: small objects (linear
+     * scan) and large ones (hash index) */
+    for (int big = 0; big <= 1; ++big) {
+        char json[4096];
+        size_t n = (size_t)snprintf(json, sizeof(json), "{");
+        int members = big ? 40 : 6;
+        for (int k = 0; k < members; ++k) n += (size_t)snprintf(json + n, sizeof(json) - n, "\"x%d\":%d,", k, k);
+        snprintf(json + n, sizeof(json) - n, "\"x3\":-1}");
+        struct jdom_parser p;
+        jdom_parser_init(&p, JDOM_DUP_ERROR);
+        jdom_parser_match(&p, ".x3", JDOM_MATCH_DETACH, NULL, NULL, NULL);
+        jdom_parser_update(&p, json, strlen(json));
+        CHECK(big ? "detached key, large object" : "detached key, small object", jdom_parser_finish(&p));
+        /* a kept key is still checked */
+        json[strlen(json) - 6] = '5';
+        jdom_parser_init(&p, JDOM_DUP_ERROR);
+        jdom_parser_match(&p, ".x3", JDOM_MATCH_DETACH, NULL, NULL, NULL);
+        jdom_parser_update(&p, json, strlen(json));
+        CHECK(big ? "kept key, large object" : "kept key, small object",
+              !jdom_parser_finish(&p) && jdom_parser_error(&p)->code == jdom_err_duplicate_key);
+    }
+
+    /* detach keeps memory to one element: a long array of strings */
+    static char big[400000];
+    size_t n = (size_t)snprintf(big, sizeof(big), "{\"id\":\"x\",\"data\":[");
+    for (int k = 0; k < 10000; ++k) {
+        n += (size_t)snprintf(big + n, sizeof(big) - n, "%s{\"s\":\"a string of some length %d\"}",
+                              k ? "," : "", k);
+    }
+    snprintf(big + n, sizeof(big) - n, "]}");
+    for (int detach = 0; detach <= 1; ++detach) {
+        struct memory mem = {0, 0};
+        struct jdom_parser p;
+        jdom_parser_init(&p, 0);
+        jdom_parser_match(&p, ".data[]", detach ? JDOM_MATCH_DETACH : 0, NULL, NULL, NULL);
+        jdom_parser_match(&p, ".", 0, record_memory, &mem, NULL);
+        jdom_parser_update(&p, big, strlen(big));
+        CHECK("detach memory: parsed", jdom_parser_finish(&p));
+        if (detach) {
+            CHECK("detach memory: bounded", mem.bytes <= 64 * 1024 && mem.items == 0);
+        } else {
+            CHECK("no detach: all kept", mem.bytes > 400000 && mem.items == 10000);
+        }
+    }
+
+    /* no patterns: the parser only checks */
+    struct jdom_parser p;
+    jdom_parser_init(&p, JSTRM_MULTI_VALUE);
+    jdom_parser_update(&p, "[1] {}", 6);
+    CHECK("no patterns", jdom_parser_finish(&p) && jdom_parser_documents(&p) == 2);
+    jdom_parser_init(&p, 0);
+    jdom_parser_update(&p, "[1,", 3);
+    CHECK("no patterns, bad input", !jdom_parser_finish(&p) && jdom_parser_error(&p)->code != 0);
+}
+
+/* allocation failure at every allocation, registering and parsing */
+static void match_alloc_failure_tests(void)
+{
+    static char json[20000];
+    size_t n = (size_t)snprintf(json, sizeof(json), "{\"a b\":[");
+    for (int k = 0; k < 300; ++k) {
+        n += (size_t)snprintf(json + n, sizeof(json) - n, "%s{\"s\":\"text %d\",\"n\":[%d]}", k ? "," : "", k, k);
+    }
+    snprintf(json + n, sizeof(json) - n, "],\"z\":1}");
+    long total = 0;
+    for (long k = 0;; ++k) {
+        alloc_count = 0;
+        alloc_fail_at = k;
+        struct match_log lg;
+        memset(&lg, 0, sizeof(lg));
+        struct jdom_parser p;
+        struct jdom_error err;
+        jdom_parser_init(&p, JDOM_DUP_ERROR);
+        bool registered = jdom_parser_match(&p, ".[\"a b\"][]", JDOM_MATCH_DETACH, NULL, NULL, &err) == 0;
+        registered = registered && jdom_parser_match(&p, ".[\"a b\"][].n", 0, NULL, NULL, &err) == 1;
+        registered = registered && jdom_parser_match(&p, ".z", 0, NULL, NULL, &err) == 2;
+        if (registered) jdom_parser_update(&p, json, strlen(json));
+        bool ok = jdom_parser_finish(&p);
+        if (k == 0) {
+            total = alloc_count;
+            CHECK("match alloc baseline", registered && ok && total > 0);
+            continue;
+        }
+        if (k > total) break;
+        bool clean = registered ? !ok && jdom_parser_error(&p)->code == jstrm_err_nomem
+                                : err.code == jstrm_err_nomem;
+        ++nbr_checks;
+        if (!clean) fail("match allocation failure", "allocation %ld of %ld", k, total);
+    }
+    alloc_fail_at = 0;
+}
+
 /* ------------------------------------------------------------------- files */
 
 static char *read_file(const char *path, size_t *sz)
@@ -1310,6 +1633,9 @@ int main(int argc, char *argv[])
     streaming_writer_tests();
     deep_tests();
     edit_alloc_failure_tests();
+    pattern_syntax_tests();
+    match_tests();
+    match_alloc_failure_tests();
     double_format_tests();
     /* the writer must use '.' whatever the locale (see make test-locale);
      * the last two names are Windows' own, for systems older than Windows 10 1803 */

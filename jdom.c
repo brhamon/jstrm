@@ -3,6 +3,7 @@
  */
 #include "jdom.h"
 #include "jdom_impl.h"
+#include "compatibility.h"
 
 #include <assert.h>
 #include <inttypes.h>
@@ -104,6 +105,20 @@ static void arena_reset(struct jdom_arena *a)
     }
 }
 
+/* Undo every allocation since the arena was at (head, used): the blocks
+ * added since go back to the spare list (detached values, rev 6). */
+static void arena_rewind(struct jdom_arena *a, struct jdom_arena_block *head, size_t used)
+{
+    while (a->head != head) {
+        struct jdom_arena_block *b = a->head;
+        a->head = b->next;
+        b->used = 0;
+        b->next = a->spare;
+        a->spare = b;
+    }
+    if (head != NULL) head->used = used;
+}
+
 /* bytes in use and bytes held by the blocks in use */
 static void arena_usage(const struct jdom_arena *a, size_t *used, size_t *cap)
 {
@@ -157,6 +172,7 @@ const char *jdom_strerror(int code)
         case jdom_err_duplicate_key: return "duplicate object key";
         case jdom_err_too_large: return "string or container is too large";
         case jdom_err_flags: return "flags not allowed here, or unknown flags";
+        case jdom_err_pattern: return "bad match pattern";
         default: return jstrm_strerror(code);
     }
 }
@@ -228,6 +244,105 @@ static bool push_member(struct jdom_parser_impl *p, const char *key, uint32_t ke
     return true;
 }
 
+/* ----------------------------------------------------------------- matches */
+
+static bool index_build(struct jdom_parser_impl *p, struct jdom_frame *f, size_t cap);
+
+/*
+ * Matching (rev 6) follows the frame stack. A frame at depth d (the root
+ * container is depth 0) keeps in `live` the patterns whose first d steps
+ * match the path to it; they all have more than d steps. When a child
+ * begins, step d of each live pattern is tested against its key or
+ * position, giving `child`. When the child completes, the patterns in
+ * `child` with d + 1 steps fire; if the child is a container, its frame's
+ * `live` is the rest of `child`. Without patterns none of this runs.
+ */
+
+static bool step_matches(const struct jdom_step *s, const struct jdom_frame *f, const char *key,
+                         uint32_t key_len)
+{
+    switch (s->kind) {
+        case JDOM_STEP_ANY: return true;
+        case JDOM_STEP_INDEX: return f->type == JDOM_ARRAY && s->index == f->count;
+        default:
+            return f->type == JDOM_OBJECT && s->key_len == key_len &&
+                   (key_len == 0 || memcmp(s->key, key, key_len) == 0);
+    }
+}
+
+/* A child of frame f (the innermost) begins: an object member at its key,
+ * an array element at its first event. */
+static JSTRM_NOINLINE void child_begin(struct jdom_parser_impl *p, struct jdom_frame *f,
+                                       const char *key, uint32_t key_len)
+{
+    const struct jdom_matcher *m = p->matcher;
+    size_t depth = jdom_frame_vector_size(&p->frames) - 1;
+    uint64_t child = 0;
+    for (int i = 0; i < m->n; ++i) {
+        uint64_t bit = (uint64_t)1 << i;
+        if ((f->live & bit) && step_matches(&m->pat[i].steps[depth], f, key, key_len)) child |= bit;
+    }
+    f->child = child;
+    if (child & m->detach) {
+        /* it may be detached: remember the arena, to give back what it uses */
+        f->mark_head = p->doc.arena.head;
+        f->mark_used = f->mark_head != NULL ? f->mark_head->used : 0;
+    }
+}
+
+/* an array element begins (the first event of any value) */
+static void element_begin(struct jdom_parser_impl *p)
+{
+    struct jdom_frame *f = top_frame(p);
+    if (f != NULL && f->type == JDOM_ARRAY && f->live != 0) child_begin(p, f, NULL, 0);
+}
+
+/*
+ * The child of frame f that began with child_begin is complete: call back
+ * for the patterns that end at it. Returns -1 if a callback stopped the
+ * parse, 1 if the value is detached (its memory is already given back), or
+ * 0 to store it.
+ */
+static JSTRM_NOINLINE int deliver(struct jdom_parser_impl *p, struct jdom_frame *f, uint64_t child,
+                                  const struct jdom_value *v, size_t index)
+{
+    const struct jdom_matcher *m = p->matcher;
+    size_t depth = jdom_frame_vector_size(&p->frames); /* the child's */
+    struct jdom_match match;
+    memset(&match, 0, sizeof(match));
+    match.value = v;
+    match.document = p->documents;
+    match.index = index;
+    if (f->type == JDOM_OBJECT) {
+        if (f->action == ACT_REPLACE) {
+            /* a duplicate (last wins): the stored member keeps its key */
+            const struct jdom_member *stored = jdom_member_vector_begin(&p->pending) + f->target;
+            match.key = stored->key;
+            match.key_len = stored->key_len;
+        } else {
+            match.key = f->key;
+            match.key_len = f->key_len;
+        }
+    }
+    bool detach = false;
+    for (int i = 0; i < m->n; ++i) {
+        const struct jdom_pattern *pat = &m->pat[i];
+        if (!(child & ((uint64_t)1 << i)) || pat->nsteps != depth) continue;
+        detach = detach || (pat->options & JDOM_MATCH_DETACH);
+        match.pattern = i;
+        if (pat->cb != NULL && !pat->cb(pat->cargo, &match)) {
+            set_error(p, jstrm_err_cancel, "stopped by a match callback");
+            return -1;
+        }
+    }
+    if (!detach) return 0;
+    arena_rewind(&p->doc.arena, f->mark_head, f->mark_used);
+    /* a duplicate-check index may hold a slot for the member that was about
+     * to be appended; rebuilding at the same size allocates nothing */
+    if (f->index_cap != 0) index_build(p, f, f->index_cap);
+    return 1;
+}
+
 /* a finished value: the root, or the next child of the innermost container */
 static bool add_value(struct jdom_parser_impl *p, const struct jdom_value *v)
 {
@@ -239,6 +354,20 @@ static bool add_value(struct jdom_parser_impl *p, const struct jdom_value *v)
     }
     if (jdom_member_vector_size(&p->pending) - f->start >= UINT32_MAX) {
         return doc_error(p, jdom_err_too_large, "container has too many entries");
+    }
+    if (f->live != 0) { /* only with patterns that reach this container */
+        size_t index = f->count++;
+        uint64_t child = f->child;
+        f->child = 0;
+        /* a duplicate that first-wins drops isn't delivered */
+        if (child != 0 && (f->type == JDOM_ARRAY || f->action != ACT_DROP)) {
+            int r = deliver(p, f, child, v, index);
+            if (r < 0) return false;
+            if (r > 0) {
+                f->action = ACT_APPEND;
+                return true;
+            }
+        }
     }
     if (f->type == JDOM_ARRAY) return push_member(p, NULL, 0, v);
     int action = f->action;
@@ -337,6 +466,7 @@ static int find_key(struct jdom_parser_impl *p, struct jdom_frame *f, const char
 static bool jd_scalar(struct jdom_parser_impl *p, struct jdom_value *v)
 {
     if (p->poisoned) return true;
+    if (p->match_values) element_begin(p);
     return add_value(p, v);
 }
 
@@ -381,6 +511,7 @@ static bool jd_str(void *c, const char *s, size_t sz)
     struct jdom_parser_impl *p = c;
     if (p->poisoned) return true;
     if (sz > UINT32_MAX) return doc_error(p, jdom_err_too_large, "string is too long");
+    if (p->match_values) element_begin(p);
     struct jdom_value v = {JDOM_STRING, (uint32_t)sz, {0}};
     v.u.s = arena_string(p, s, sz);
     if (v.u.s == NULL) return out_of_memory(p);
@@ -391,6 +522,17 @@ static bool jd_start(struct jdom_parser_impl *p, int type)
 {
     if (p->poisoned) return true;
     jdom_frame_vector *fr = &p->frames;
+    uint64_t live = 0;
+    if (p->match_values) {
+        /* the patterns that go deeper than this container */
+        element_begin(p);
+        const struct jdom_frame *parent = top_frame(p);
+        uint64_t candidates = parent != NULL ? parent->child : p->matcher->steps;
+        for (int i = 0; i < p->matcher->n; ++i) {
+            uint64_t bit = (uint64_t)1 << i;
+            if ((candidates & bit) && p->matcher->pat[i].nsteps > fr->size) live |= bit;
+        }
+    }
     if (fr->size == fr->capacity &&
         !jdom_frame_vector_try_reserve(fr, fr->size + 1)) {
         return out_of_memory(p);
@@ -398,6 +540,7 @@ static bool jd_start(struct jdom_parser_impl *p, int type)
     struct jdom_frame *f = fr->data + fr->size++;
     memset(f, 0, sizeof(*f));
     f->type = type;
+    f->live = live;
     f->start = jdom_member_vector_size(&p->pending);
     return true;
 }
@@ -450,6 +593,7 @@ static bool jd_key(void *c, const char *key, size_t sz)
     if (sz > UINT32_MAX) return doc_error(p, jdom_err_too_large, "key is too long");
     struct jdom_frame *f = top_frame(p);
     f->action = ACT_APPEND;
+    if (f->live != 0) child_begin(p, f, key, (uint32_t)sz); /* before the key is stored */
     unsigned policy = p->flags & JDOM_DUP_MASK;
     if (policy != JDOM_DUP_KEEP_LAST && policy != JDOM_DUP_KEEP_FIRST) {
         size_t found;
@@ -463,6 +607,7 @@ static bool jd_key(void *c, const char *key, size_t sz)
                 f->target = found;
             } else {
                 f->action = ACT_DROP;
+                f->child = 0; /* nothing in a discarded value is delivered */
             }
             return true; /* the stored member keeps its key */
         }
@@ -508,18 +653,30 @@ static bool jd_doc(void *c, bool complete)
     }
     assert(p->have_root && jdom_frame_vector_size(&p->frames) == 0);
     p->doc.index = p->documents++;
-    bool ok;
-    if (p->take) {
+    bool ok = true;
+    if (p->take != NULL) {
         /* internal (blocking wrappers): the callback receives an owned document */
         struct jdom_doc *owned = take_doc(p);
         if (owned == NULL) return out_of_memory(p);
-        ok = p->cb(p->cargo, owned);
-    } else {
-        ok = p->cb(p->cargo, &p->doc);
+        ok = p->take(p->take_cargo, owned);
+    } else if (p->matcher != NULL && p->matcher->dot != 0) {
+        /* "." matches fire here, for complete documents only */
+        struct jdom_match match;
+        memset(&match, 0, sizeof(match));
+        match.value = &p->doc.root;
+        match.doc = &p->doc;
+        match.document = p->doc.index;
+        match.index = SIZE_MAX;
+        for (int i = 0; ok && i < p->matcher->n; ++i) {
+            const struct jdom_pattern *pat = &p->matcher->pat[i];
+            if (!(p->matcher->dot & ((uint64_t)1 << i)) || pat->cb == NULL) continue;
+            match.pattern = i;
+            ok = pat->cb(pat->cargo, &match);
+        }
     }
     builder_reset(p);
     if (!ok && p->error.code == 0) {
-        set_error(p, jstrm_err_cancel, "stopped by the document callback");
+        set_error(p, jstrm_err_cancel, "stopped by a match callback");
     }
     return ok;
 }
@@ -531,13 +688,11 @@ static const struct jstrm_sax jdom_sax = {
 
 /* ------------------------------------------------------------------ parser */
 
-void jdom_parser_init(struct jdom_parser *pub, unsigned flags, jdom_document_cb cb, void *cargo)
+void jdom_parser_init(struct jdom_parser *pub, unsigned flags)
 {
     struct jdom_parser_impl *p = jdom_parser_impl(pub);
     memset(p, 0, sizeof(*p));
     p->flags = flags;
-    p->cb = cb;
-    p->cargo = cargo;
     jstrm_init(&p->sax, &jdom_sax, p, flags);
     p->flags = jstrm_flags(&p->sax) | (flags & ~JSTRM_FLAGS_MASK); /* with jstrm's implied flags */
     p->doc.kind = DOC_BORROWED;
@@ -566,6 +721,7 @@ void jdom_parser_set_max_depth(struct jdom_parser *pub, unsigned max_depth)
 bool jdom_parser_update(struct jdom_parser *pub, const char *input, size_t sz)
 {
     struct jdom_parser_impl *p = jdom_parser_impl(pub);
+    p->started = true;
     if (p->error.code != 0) return false;
     jstrm_update(&p->sax, input, sz);
     return p->error.code == 0;
@@ -574,13 +730,238 @@ bool jdom_parser_update(struct jdom_parser *pub, const char *input, size_t sz)
 bool jdom_parser_finish(struct jdom_parser *pub)
 {
     struct jdom_parser_impl *p = jdom_parser_impl(pub);
+    p->started = true;
     jstrm_finish(&p->sax);
+    if (p->matcher != NULL) {
+        for (int i = 0; i < p->matcher->n; ++i) JDOM_FREE(p->matcher->pat[i].steps);
+        JDOM_FREE(p->matcher);
+        p->matcher = NULL;
+    }
     jdom_member_vector_fini(&p->pending);
     jdom_frame_vector_fini(&p->frames);
     jdom_slot_vector_fini(&p->index);
     arena_fini(&p->doc.arena);
     memset(&p->doc.root, 0, sizeof(p->doc.root));
     return p->error.code == 0;
+}
+
+/* ------------------------------------------------------- match patterns */
+
+static bool pattern_error(struct jdom_error *err, int code, size_t ofs, const char *msg)
+{
+    if (err != NULL) {
+        memset(err, 0, sizeof(*err));
+        err->code = code;
+        err->offset = ofs;
+        err->line = 1;
+        err->col = ofs + 1;
+        snprintf(err->message, sizeof(err->message), "%s", msg);
+    }
+    return false;
+}
+
+static bool is_name_start(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+static bool is_name_char(char c) { return is_name_start(c) || (c >= '0' && c <= '9'); }
+
+/* decoding a quoted key: jstrm reads it as a one-string document, so the
+ * escapes and the UTF-8 rules are exactly those of keys in the input */
+struct key_decode {
+    char *out;
+    size_t len;
+    size_t err_ofs;
+    int err;
+};
+
+static bool kd_string(void *cargo, const char *s, size_t sz)
+{
+    struct key_decode *kd = (struct key_decode *)cargo;
+    if (sz != 0) memcpy(kd->out, s, sz);
+    kd->out[sz] = 0;
+    kd->len = sz;
+    return true;
+}
+
+static bool kd_error(void *cargo, size_t ofs, size_t line, size_t col, const char *msg, int err)
+{
+    struct key_decode *kd = (struct key_decode *)cargo;
+    (void)line;
+    (void)col;
+    (void)msg;
+    if (kd->err == 0) {
+        kd->err = err;
+        kd->err_ofs = ofs;
+    }
+    return false; /* even the warnings (invalid UTF-8) are errors here */
+}
+
+/* The quoted key at pattern[*pos] (a '"'): decode it into out and move past it. */
+static bool quoted_key(const char *pattern, size_t *pos, char *out, uint32_t *len, struct jdom_error *err)
+{
+    size_t start = *pos, end = start + 1;
+    while (pattern[end] != '"') {
+        if (pattern[end] == 0) return pattern_error(err, jdom_err_pattern, start, "unterminated string");
+        if (pattern[end] == '\\' && pattern[end + 1] != 0) ++end;
+        ++end;
+    }
+    static const struct jstrm_sax kd_sax = {NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                                            NULL, NULL, NULL, kd_string, kd_error, NULL};
+    struct key_decode kd = {out, 0, 0, 0};
+    struct jstrm s;
+    jstrm_init(&s, &kd_sax, &kd, JSTRM_STRICT_UNICODE);
+    jstrm_update(&s, pattern + start, end + 1 - start);
+    jstrm_finish(&s);
+    if (kd.err == jstrm_err_nomem) return pattern_error(err, jstrm_err_nomem, start, "out of memory");
+    if (kd.err != 0) return pattern_error(err, jdom_err_pattern, start + kd.err_ofs, "bad string");
+    if (kd.len > UINT32_MAX) return pattern_error(err, jdom_err_pattern, start, "key is too long");
+    *len = (uint32_t)kd.len;
+    *pos = end + 1;
+    return true;
+}
+
+/* The inside of [ ] at pattern[*pos] (just after the '['), and the ']'. */
+static bool bracket_step(const char *pattern, size_t *pos, struct jdom_step *step, char **keys,
+                         struct jdom_error *err)
+{
+    size_t i = *pos;
+    char c = pattern[i];
+    if (c == ']') {
+        step->kind = JDOM_STEP_ANY;
+    } else if (c >= '0' && c <= '9') {
+        if (c == '0' && pattern[i + 1] >= '0' && pattern[i + 1] <= '9') {
+            return pattern_error(err, jdom_err_pattern, i, "index with a leading zero");
+        }
+        size_t index = 0;
+        for (; pattern[i] >= '0' && pattern[i] <= '9'; ++i) {
+            size_t digit = (size_t)(pattern[i] - '0');
+            if (index > (SIZE_MAX - digit) / 10) {
+                return pattern_error(err, jdom_err_pattern, *pos, "index is too large");
+            }
+            index = index * 10 + digit;
+        }
+        step->kind = JDOM_STEP_INDEX;
+        step->index = index;
+    } else if (c == '"') {
+        step->kind = JDOM_STEP_KEY;
+        step->key = *keys;
+        if (!quoted_key(pattern, &i, *keys, &step->key_len, err)) return false;
+        *keys += step->key_len + 1;
+    } else {
+        return pattern_error(err, jdom_err_pattern, i, "expected ], an index, or a quoted key");
+    }
+    if (pattern[i] != ']') return pattern_error(err, jdom_err_pattern, i, "expected ]");
+    *pos = i + 1;
+    return true;
+}
+
+/* Compile pattern into pat->steps and pat->nsteps. */
+static bool compile_pattern(const char *pattern, struct jdom_pattern *pat, struct jdom_error *err)
+{
+    size_t len = strlen(pattern);
+    if (len == 0 || pattern[0] != '.') return pattern_error(err, jdom_err_pattern, 0, "a pattern starts with .");
+    pat->steps = NULL;
+    pat->nsteps = 0;
+    if (len == 1) return true; /* "." */
+    /* each step takes at least two characters (one more slot for a step that
+     * fails partway), and a decoded key is no longer than its text */
+    size_t max_steps = len / 2 + 1;
+    if (len > SIZE_MAX / 4 / sizeof(struct jdom_step)) {
+        return pattern_error(err, jdom_err_pattern, 0, "pattern is too long");
+    }
+    struct jdom_step *steps = (struct jdom_step *)JDOM_MALLOC(max_steps * sizeof(struct jdom_step) + len + max_steps);
+    if (steps == NULL) return pattern_error(err, jstrm_err_nomem, 0, "out of memory");
+    char *keys = (char *)(steps + max_steps);
+    size_t n = 0, i = 0;
+    bool ok = true;
+    while (ok && i < len) {
+        struct jdom_step *step = &steps[n];
+        memset(step, 0, sizeof(*step));
+        if (pattern[i] == '.') {
+            ++i;
+            if (pattern[i] == '[') {
+                ++i;
+                ok = bracket_step(pattern, &i, step, &keys, err);
+            } else if (pattern[i] == '"') {
+                step->kind = JDOM_STEP_KEY;
+                step->key = keys;
+                ok = quoted_key(pattern, &i, keys, &step->key_len, err);
+                keys += step->key_len + 1;
+            } else if (is_name_start(pattern[i])) {
+                size_t start = i;
+                while (is_name_char(pattern[i])) ++i;
+                step->kind = JDOM_STEP_KEY;
+                step->key = keys;
+                step->key_len = (uint32_t)(i - start);
+                memcpy(keys, pattern + start, i - start);
+                keys[i - start] = 0;
+                keys += i - start + 1;
+            } else {
+                ok = pattern_error(err, jdom_err_pattern, i, "expected a name, a quoted key, or [ after .");
+            }
+        } else if (pattern[i] == '[') {
+            ++i;
+            ok = bracket_step(pattern, &i, step, &keys, err);
+        } else {
+            ok = pattern_error(err, jdom_err_pattern, i, "expected . or [");
+        }
+        ++n;
+    }
+    if (!ok) {
+        JDOM_FREE(steps);
+        return false;
+    }
+    assert(n <= max_steps);
+    pat->steps = steps;
+    pat->nsteps = n;
+    return true;
+}
+
+int jdom_parser_match(struct jdom_parser *pub, const char *pattern, unsigned options,
+                      jdom_match_cb cb, void *cargo, struct jdom_error *err)
+{
+    struct jdom_parser_impl *p = jdom_parser_impl(pub);
+    if (p->started) {
+        pattern_error(err, jdom_err_pattern, 0, "patterns must be added before parsing starts");
+        return -1;
+    }
+    if (options & ~JDOM_MATCH_DETACH) {
+        pattern_error(err, jdom_err_flags, 0, "unknown match options");
+        return -1;
+    }
+    if (pattern == NULL) {
+        pattern_error(err, jdom_err_pattern, 0, "no pattern");
+        return -1;
+    }
+    if (p->matcher != NULL && p->matcher->n == JDOM_MAX_PATTERNS) {
+        pattern_error(err, jdom_err_pattern, 0, "too many patterns (64 at most)");
+        return -1;
+    }
+    struct jdom_pattern pat;
+    memset(&pat, 0, sizeof(pat));
+    if (!compile_pattern(pattern, &pat, err)) return -1;
+    if (p->matcher == NULL) {
+        p->matcher = (struct jdom_matcher *)JDOM_MALLOC(sizeof(struct jdom_matcher));
+        if (p->matcher == NULL) {
+            JDOM_FREE(pat.steps);
+            pattern_error(err, jstrm_err_nomem, 0, "out of memory");
+            return -1;
+        }
+        memset(p->matcher, 0, sizeof(*p->matcher));
+    }
+    pat.options = options;
+    pat.cb = cb;
+    pat.cargo = cargo;
+    struct jdom_matcher *m = p->matcher;
+    int id = m->n++;
+    m->pat[id] = pat;
+    uint64_t bit = (uint64_t)1 << id;
+    if (pat.nsteps == 0) {
+        m->dot |= bit;
+    } else {
+        m->steps |= bit;
+        if (options & JDOM_MATCH_DETACH) m->detach |= bit;
+        p->match_values = true;
+    }
+    return id;
 }
 
 const struct jdom_error *jdom_parser_error(const struct jdom_parser *pub)
@@ -903,10 +1284,9 @@ struct parse_one {
     struct jdom_doc *doc;
 };
 
-static bool keep_one(void *cargo, const struct jdom_doc *doc)
+static bool keep_one(void *cargo, struct jdom_doc *doc)
 {
-    /* take mode: the parser passes an owned document */
-    ((struct parse_one *)cargo)->doc = (struct jdom_doc *)doc;
+    ((struct parse_one *)cargo)->doc = doc;
     return true;
 }
 
@@ -932,9 +1312,10 @@ struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags, struct 
     }
     struct parse_one one = {NULL};
     struct jdom_parser pub;
-    jdom_parser_init(&pub, flags, keep_one, &one);
+    jdom_parser_init(&pub, flags);
     struct jdom_parser_impl *p = jdom_parser_impl(&pub);
-    p->take = true;
+    p->take = keep_one;
+    p->take_cargo = &one;
     jdom_parser_update(&pub, json, sz);
     bool ok = jdom_parser_finish(&pub);
     copy_error(err, &p->error);
@@ -950,10 +1331,9 @@ struct parse_all {
     jdom_doc_ptr_vector docs;
 };
 
-static bool keep_all(void *cargo, const struct jdom_doc *doc)
+static bool keep_all(void *cargo, struct jdom_doc *owned)
 {
     struct parse_all *pa = cargo;
-    struct jdom_doc *owned = (struct jdom_doc *)doc; /* take mode: owned */
     size_t n = jdom_doc_ptr_vector_size(&pa->docs);
     if (!jdom_doc_ptr_vector_try_reserve(&pa->docs, n + 1)) {
         jdom_doc_free(owned);
@@ -971,8 +1351,9 @@ bool jdom_parse_all(const char *json, size_t sz, unsigned flags, struct jdom_doc
     struct parse_all pa;
     pa.p = p;
     jdom_doc_ptr_vector_init(&pa.docs);
-    jdom_parser_init(&pub, flags | JSTRM_MULTI_VALUE, keep_all, &pa);
-    p->take = true;
+    jdom_parser_init(&pub, flags | JSTRM_MULTI_VALUE);
+    p->take = keep_all;
+    p->take_cargo = &pa;
     jdom_parser_update(&pub, json, sz);
     bool ok = jdom_parser_finish(&pub);
     copy_error(err, &p->error);

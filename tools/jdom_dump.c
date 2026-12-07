@@ -119,8 +119,9 @@ static bool to_stdout(void *cargo, const char *bytes, size_t n)
     return fwrite(bytes, 1, n, stdout) == n;
 }
 
-static bool on_document(void *cargo, const struct jdom_doc *doc)
+static bool on_document(void *cargo, const struct jdom_match *m)
 {
+    const struct jdom_doc *doc = m->doc;
     const struct options *o = cargo;
     if (o->quiet) return true;
     const struct jdom_value *root = jdom_root(doc);
@@ -196,7 +197,8 @@ int main(int argc, char *argv[])
     char *buf = malloc(bufsize);
     if (buf == NULL) return 2;
     struct jdom_parser p;
-    jdom_parser_init(&p, flags, on_document, &o);
+    jdom_parser_init(&p, flags);
+    jdom_parser_match(&p, ".", 0, on_document, &o, NULL);
     bool ok = true;
     for (;;) {
         ptrdiff_t n = prog_read(fd, buf, bufsize);

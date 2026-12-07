@@ -19,9 +19,9 @@ static int checks, failures;
         }                                                                    \
     } while (0)
 
-static bool count_doc(void *cargo, const struct jdom_doc *doc)
+static bool count_doc(void *cargo, const struct jdom_match *m)
 {
-    (void)doc;
+    (void)m;
     ++*static_cast<int *>(cargo);
     return true;
 }
@@ -40,9 +40,15 @@ int main()
 
     int docs = 0;
     struct jdom_parser p;
-    jdom_parser_init(&p, JSTRM_MULTI_VALUE, count_doc, &docs);
+    jdom_parser_init(&p, JSTRM_MULTI_VALUE);
+    jdom_parser_match(&p, ".", 0, count_doc, &docs, nullptr);
     CHECK(jdom_parser_update(&p, "[1] {}", 6));
     CHECK(jdom_parser_finish(&p) && docs == 2);
+    int elements = 0;
+    jdom_parser_init(&p, 0);
+    CHECK(jdom_parser_match(&p, ".[]", JDOM_MATCH_DETACH, count_doc, &elements, nullptr) == 0);
+    CHECK(jdom_parser_update(&p, "[1,[2],{}]", 10));
+    CHECK(jdom_parser_finish(&p) && elements == 3);
 
     struct jdom_doc **all = nullptr;
     size_t nall = 0;

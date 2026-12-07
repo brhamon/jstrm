@@ -1,7 +1,9 @@
-# jdom: a DOM library layered on jstrm (design, revision 5)
+# jdom: a DOM library layered on jstrm (design, revision 6)
 
-Status: implemented, including revision 5 (modifiable documents and writer
-options), whose sections are marked **(rev 5)**.
+Status: implemented through revision 6. Revision 5 (modifiable documents
+and writer options) has its sections marked **(rev 5)**; revision 6
+(callbacks at paths, replacing the per-document callback) is
+[Matches (rev 6)](#matches-callbacks-at-paths-rev-6).
 
 Decisions so far:
 
@@ -253,6 +255,10 @@ is not stored in the document. The default policy skips all of this.
 ## API
 
 ### The parser: streaming, one callback per document
+
+(Revision 6 replaces the callback below with
+[matches](#matches-callbacks-at-paths-rev-6); the per-document callback
+becomes the pattern `.`.)
 
 This follows jstrm's pattern: a caller-allocated struct, `init`, any number
 of `update` calls, and a `finish` that must always be called.
@@ -716,6 +722,201 @@ bool jdom_writer_finish(struct jdom_writer *w);
 - `JDOM_WRITE_SORT_KEYS` can't apply here, since members arrive one at a
   time. The emitter ignores it; only `jdom_writer_value` sorts.
 
+## Matches: callbacks at paths (rev 6)
+
+### Why
+
+The parser delivers whole documents. That suits JSON Lines and
+concatenated documents, but not a single document that arrives slowly or
+is very large:
+
+- Some HTTP APIs stream one JSON array an element at a time (Gemini's
+  `streamGenerateContent` without `alt=sse`). The caller wants each element
+  when it arrives, not when the array closes.
+- A large REST response such as `{"data":[...a million items...]}` should
+  be processed in the memory of one item, not of the whole tree.
+
+OpenAI's streaming APIs aren't this case: they send Server-Sent Events, each
+carrying a complete JSON object (Chat Completions `chat.completion.chunk`
+objects ending with `data: [DONE]`; Responses API events such as
+`response.output_text.delta`). The per-document callback handles those
+once the SSE framing is removed, and that framing belongs to HTTP, so it
+stays out of the library; an example shows it.
+
+Matches give the DOM layer what only jstrm offered before: work on values as
+they complete, in bounded memory, but receiving each one as a finished
+tree, with no hand-written state machine.
+
+### API
+
+```c
+/* A value the parser just completed, at a path that matches a pattern. */
+struct jdom_match {
+    const struct jdom_value *value; /* borrowed: valid until the callback returns */
+    const struct jdom_doc *doc;     /* for a "." match, the finished document; else NULL */
+    int pattern;                    /* the id jdom_parser_match returned */
+    size_t document;                /* which top-level document, from 0 */
+    size_t index;                   /* position in its array or object, in input
+                                       order (detached values count); SIZE_MAX
+                                       for a document */
+    const char *key;                /* its member key, or NULL */
+    size_t key_len;
+    /* may gain fields in a minor release: read it only through the pointer */
+};
+
+/* Return false to stop parsing (jstrm_err_cancel). */
+typedef bool (*jdom_match_cb)(void *cargo, const struct jdom_match *m);
+
+/* after the callbacks, drop the value from its parent and reclaim its memory */
+#define JDOM_MATCH_DETACH (1u << 0)
+
+void jdom_parser_init(struct jdom_parser *p, unsigned flags);   /* no callback now */
+
+/* Call after jdom_parser_init and before the first update or finish. The
+ * pattern is copied. Returns the pattern's id (0, 1, ...), or -1 with *err
+ * set (err may be NULL): jdom_err_pattern for bad syntax (offset and col
+ * point into the pattern), too many patterns, or a call after parsing has
+ * started; jstrm_err_nomem when out of memory. */
+int jdom_parser_match(struct jdom_parser *p, const char *pattern, unsigned options,
+                      jdom_match_cb cb, void *cargo, struct jdom_error *err);
+```
+
+`jdom_document_cb` is removed. The old form becomes:
+
+```c
+jdom_parser_init(&p, flags);
+jdom_parser_match(&p, ".", 0, on_doc, ctx, NULL);   /* on_doc reads m->doc */
+```
+
+A parser with no patterns only validates its input. `jdom_parse` and
+`jdom_parse_all` keep their signatures; internally they still receive owned
+documents. New error code: `jdom_err_pattern = 103`. Options bits 1-31 of
+`jdom_parser_match` are reserved and rejected (`jdom_err_flags`).
+
+### Patterns
+
+The path subset of jq, so a path from a jq script works unchanged:
+
+```
+pattern  = "." | segment { segment }        (the first segment starts with ".")
+segment  = "." name | "." string | [ "." ] "[" [ select ] "]"
+select   = index | string
+name     = (ASCII letter | "_") { ASCII letter | digit | "_" }
+index    = "0" | nonzero-digit { digit }     (canonical, no sign)
+string   = a JSON string literal, escapes included; valid UTF-8
+```
+
+| Pattern | Matches |
+|---|---|
+| `.` | each document (fires at the end of the document; see below) |
+| `.data` | the member `data` of a document that is an object |
+| `.["A really long name"]`, `."A really long name"` | a member whose key needs quoting |
+| `.items[0]`, `.items.[0]` | element 0 of `items` |
+| `.[]` | every element of an array document, or every member of an object document |
+| `.choices[].delta.content` | `content` in `delta` in every element of `choices` |
+
+- `.name` is shorthand for `.["name"]`, and `."name"` too: all three
+  compile to the same step. `[N]`, `[]` and `["key"]` may follow a segment
+  without a dot. So `.b[]`, `.["b"][]` and `."b".[]` are the same pattern.
+- `[]` matches every array element and every object member, as jq's
+  `.[]` does. `[N]` matches only array elements, and `.name` or `["name"]`
+  only object members.
+- Not supported, rejected as `jdom_err_pattern`: whitespace outside strings,
+  negative indexes and slices (the end isn't known while streaming),
+  `..`, `?`, `|`, `,`, filters and functions. Any of these could be added
+  later without breaking a valid pattern.
+- At most 64 patterns per parser, `.` included.
+
+### When callbacks fire
+
+1. **As values complete:** a scalar as soon as it is parsed, an array or
+   object when it closes. Nested matches fire innermost first; several
+   patterns matching one value fire in registration order.
+2. **Before the document is known to be valid.** If the input fails later
+   (or a JSON Lines line is abandoned under `JSTRM_RECOVER_LINES`), values
+   already delivered stand. This is what streaming needs, and is documented.
+3. **`.` is the exception:** it fires at the end of the document, where the
+   document callback fired, only for documents that completed, and after
+   every nested match in the document. So it keeps the old callback's
+   guarantee exactly, and `m->doc` gives `jdom_doc_index`,
+   `jdom_doc_warnings` and `jdom_doc_memory`. For every other match `doc`
+   is NULL: the document is half built.
+4. **Borrowed:** the value is valid only during the callback. To keep it,
+   copy it with `jdom_clone`.
+5. **Duplicate keys:** a value the duplicate-key policy discards
+   (`JDOM_DUP_FIRST_WINS`) doesn't fire; a replacing one (`LAST_WINS`) does.
+6. **Detach:** if any pattern matching the value has `JDOM_MATCH_DETACH`,
+   then after all its callbacks the value isn't added to its parent and the
+   arena memory it used is reclaimed. Enclosing matches and the `.` match see
+   the document without it: `.data[]` with detach, plus `.`, gives each item
+   in turn and then the surrounding object with an empty `data`. Detach on
+   `.` has no effect (a document is always released after its callback).
+   Duplicate checking sees only members that stay.
+
+### Example
+
+For the input `{"a":42,"b":[1,2,3]}`:
+
+| Pattern(s) | Callbacks, in order |
+|---|---|
+| `.b[]` | `1`, `2`, `3` (index 0, 1, 2; key NULL), each as soon as it is parsed |
+| `.b` | `[1,2,3]` (key `"b"`, index 1), when its `]` arrives |
+| `.b[]` and `.b` | `1`, `2`, `3`, then `[1,2,3]` |
+| `.b[]` with detach, and `.b` | `1`, `2`, `3`, then `[]` |
+| `.b[]` and `.` | `1`, `2`, `3`, then the document `{"a":42,"b":[1,2,3]}` |
+| `.a[]` | none: `42` is neither an array nor an object |
+
+### Implementation
+
+- **Compiled patterns** are kept on the heap (`JDOM_MALLOC`), behind a
+  pointer in `jdom_parser_impl`, and freed by `jdom_parser_finish`. The
+  parser's fixed storage has room (848 of 1024 bytes used on x86-64).
+- **Matching** uses the existing frame stack, so there is no recursion. Each
+  frame gains a 64-bit mask of the patterns whose steps match the path to
+  it, and a count of the children seen. When a key arrives (objects) or a
+  value starts (arrays), the live patterns' next step is tested against the
+  key or position, giving the child's mask. When the value completes, the
+  patterns in that mask whose length equals the depth fire; if the value is
+  a container, its frame starts with the rest of the mask. `add_value` is
+  the one place every value completes.
+- **No cost without patterns:** one predictable branch in `jd_key`,
+  `jd_start` and `add_value`. To be confirmed with interleaved, aligned
+  benchmark builds and callgrind, as for any hot-path change.
+- **Detach:** the arena is a bump allocator, so when a value that will be
+  detached begins (before its key, for members), the parser records the
+  arena position (head block and its `used`). After the callbacks it
+  rewinds: blocks allocated since go to the spare list, and the head's
+  `used` is restored. The value is never pushed onto `pending`. A detached
+  member's slot in a duplicate-check hash index must be removed too.
+- **`.`** is matched in `jd_doc` (end of document, `complete == true`), not in
+  `add_value`.
+
+### Users and examples
+
+- `jdom_dump`, `echo_jdom`, `jdom_test`, `fuzz_jdom` and `fuzz_jdom_edit`
+  move to `jdom_parser_match(&p, ".", ...)`.
+- `ghruns_jdom` streams: `.[]` with `JDOM_MATCH_DETACH`, so each run is
+  filtered and printed as it arrives, in the memory of one run, with the
+  same `jdom_object_get` calls and the same output as `ghruns_jstrm`.
+- `sse_jdom` strips Server-Sent Events framing and matches
+  `.choices[].delta.content` (or any `-p` pattern) to print tokens as they
+  arrive.
+- The whole-input style (`jdom_parse`) stays in the `jdom.md` examples and
+  `jdom_dump`.
+
+### Testing
+
+- Pattern grammar: tables of accepted and rejected patterns, with error
+  positions.
+- Semantics: every rule above, including firing order, `RECOVER_LINES`,
+  duplicate policies, detach with bounded memory (`jdom_doc_memory` at `.`),
+  and stopping from a callback.
+- Allocation failure at every allocation, in registration and in parsing.
+- Differential fuzzing in `fuzz_jdom`, with patterns derived from the
+  input: without detach, every match's value must equal the value at the
+  reported path in the finished document; with detach, the finished
+  document must equal the undetached one with those values removed.
+
 ## Decisions (rev 5)
 
 The open questions were settled as recommended:
@@ -745,6 +946,41 @@ Found during implementation:
   digits, so it takes the same path. A differential test compares the output
   with `snprintf` on 200,000 random values. Writing num.json went from 65 to
   185 MB/s.
+
+## Decisions (rev 6)
+
+1. Callbacks at paths (matches) replace the per-document callback, which
+   becomes the pattern `.`; `jdom_parser_init` loses its callback
+   arguments. This breaks the API, so it lands before 1.0.
+2. Patterns are the path subset of jq. `[]` matches object members as well
+   as array elements, as in jq; keys that need quoting are written
+   `.["..."]` (or jq's `."..."`). The ambiguity of `[]` is deliberate: a
+   callback that wants only elements, only members, or only some keys checks
+   `m->key` and returns early. That also covers globbing, so the pattern
+   language gains no `[*]` or wildcards of its own.
+3. At most 64 patterns per parser.
+4. A match reports the innermost key and index; full-path accessors can be
+   added later without breaking anything.
+
+Found during implementation:
+
+- **Quoted keys are decoded by jstrm.** The pattern compiler hands each
+  quoted key to a small jstrm parse (with `JSTRM_STRICT_UNICODE`), so its
+  escapes and UTF-8 rules are exactly those of keys in the input.
+- **Cost.** Matching is gated on a flag that is set only when a pattern
+  other than `.` exists, so `.` alone costs what no patterns cost.
+  `deliver` and `child_begin` are `JSTRM_NOINLINE`: inlined, they made
+  `add_value` big enough that gcc stopped inlining two vector helpers into
+  `jd_end`. What remains is one check per key, string, and container start:
+  callgrind counts 0.8% more instructions than 0.3.0's parser on a 3.6 MB
+  sample, and wall-clock medians on 45 MB (aligned builds, interleaved runs)
+  show no difference (166.8 MB/s before; 168.3 with no patterns, 167.2 with
+  `.`). With patterns: `.data[]` over 250,000 items 159 MB/s,
+  `.data[].meta.c` 154 MB/s, and `.data[]` detached 181 MB/s, faster than
+  no patterns because the memory is reused.
+- **The differential fuzz check** (`fuzz_jdom`) builds patterns from the
+  parsed document itself, so they match often; random pattern text almost
+  never would.
 
 ## Thread safety
 
