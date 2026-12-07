@@ -39,6 +39,10 @@ Key documents:
   - Strings and keys must be valid UTF-8.
   - Shortest doubles try 15, 16, then 17 digits.
   - Object lookup stays linear (no index yet).
+- **jdom revision 6,** recorded under "Decisions (rev 6)" in `notes/dom-design.md` (designed, not yet implemented):
+  - Callbacks at paths ("matches", `jdom_parser_match`) replace the per-document callback, which becomes the pattern `.`.
+  - Patterns are jq's path subset; `[]` matches object members too; quoted keys are `.["..."]` (or `."..."`).
+  - At most 64 patterns per parser; a match reports only the innermost key and index.
 
 ## Code conventions
 
