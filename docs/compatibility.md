@@ -7,10 +7,12 @@ the version number promises.
 
 ## Before 1.0
 
-Versions 0.x make no promises. Any 0.x release may change the API or the ABI,
-and the breaking changes are listed in [CHANGELOG.md](../CHANGELOG.md). The
-shared libraries' soname carries the minor version (`libjstrm.so.0.3`), and
-CMake's `find_package` accepts only the same minor version.
+Versions 0.x made no promises: any 0.x release could change the API or the
+ABI, and [CHANGELOG.md](../CHANGELOG.md) lists the breaking changes. Their
+shared libraries' soname carried the minor version (`libjstrm.so.0.3`). From
+1.0.0 on, the soname carries only the major version (`libjstrm.so.1`), and
+CMake's `find_package` accepts any release with the same major version that
+is at least as new as the one asked for.
 
 ## From 1.0 on
 
