@@ -26,7 +26,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "jdom_vectors.h" /* jdom_doc_ptr_vector, for jdom_parse_all */
 #include "jstrm.h"
 #include "jstrm_export.h"
 
@@ -243,12 +242,14 @@ JDOM_API size_t jdom_parser_skipped(const struct jdom_parser *p);   /* lines dro
 JDOM_API struct jdom_doc *jdom_parse(const char *json, size_t sz, unsigned flags, struct jdom_error *err);
 
 /*
- * Parse a buffer of any number of documents (JSTRM_MULTI_VALUE is implied),
- * appending an owned document for each to *docs. On failure the documents
- * completed before the error are still appended; the caller frees them all.
+ * Parse a buffer of any number of documents (JSTRM_MULTI_VALUE is implied).
+ * *docs is set to a new array of *count owned documents, in input order, or
+ * to NULL when there are none. On failure it holds the documents completed
+ * before the error. Either way the caller frees each document with
+ * jdom_doc_free and then the array with jdom_free.
  */
-JDOM_API bool jdom_parse_all(const char *json, size_t sz, unsigned flags, jdom_doc_ptr_vector *docs,
-                             struct jdom_error *err);
+JDOM_API bool jdom_parse_all(const char *json, size_t sz, unsigned flags, struct jdom_doc ***docs,
+                             size_t *count, struct jdom_error *err);
 
 /* ------------------------------------------------------- modifying documents */
 

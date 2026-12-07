@@ -560,12 +560,11 @@ static void reserved_flag_tests(void)
                                                 jdom_parser_error(&p)->code == jdom_err_flags);
     }
     /* jstrm's bits 8-15, through jdom: fatal even when recovering lines */
-    jdom_doc_ptr_vector docs;
-    jdom_doc_ptr_vector_init(&docs);
-    bool ok = jdom_parse_all("1\n2\n", 4, JSTRM_RECOVER_LINES | (1u << 12), &docs, &err);
-    CHECK("reserved jstrm bits: parse_all", !ok && err.code == jstrm_err_flags &&
-                                                jdom_doc_ptr_vector_size(&docs) == 0);
-    jdom_doc_ptr_vector_fini(&docs);
+    struct jdom_doc **docs;
+    size_t ndocs;
+    bool ok = jdom_parse_all("1\n2\n", 4, JSTRM_RECOVER_LINES | (1u << 12), &docs, &ndocs, &err);
+    CHECK("reserved jstrm bits: parse_all", !ok && err.code == jstrm_err_flags && ndocs == 0 &&
+                                                docs == NULL);
     /* writer bits 14-31, and the unused NONFINITE value */
     struct jdom_doc *d = jdom_parse("[1]", 3, 0, NULL);
     static const unsigned write_bits[] = {1u << 14, 1u << 31, 3u << 7};
@@ -582,20 +581,27 @@ static void reserved_flag_tests(void)
     jdom_doc_free(d);
 }
 
+/* free what jdom_parse_all returned: each document, then the array */
+static void free_docs(struct jdom_doc **docs, size_t n)
+{
+    for (size_t k = 0; k < n; ++k) jdom_doc_free(docs[k]);
+    jdom_free(docs);
+}
+
 static void parse_all_tests(void)
 {
-    jdom_doc_ptr_vector docs;
-    jdom_doc_ptr_vector_init(&docs);
+    struct jdom_doc **docs;
+    size_t ndocs;
     /* a big document (its arena is handed over) between small ones (cloned) */
     static char json[300000];
     size_t n = (size_t)snprintf(json, sizeof(json), "[1] [");
     for (int k = 0; k < 20000; ++k) n += (size_t)snprintf(json + n, sizeof(json) - n, "%d,", k);
     n += (size_t)snprintf(json + n, sizeof(json) - n, "0] {\"s\":\"x\"}");
     struct jdom_error err;
-    bool ok = jdom_parse_all(json, n, 0, &docs, &err);
-    CHECK("parse_all", ok && jdom_doc_ptr_vector_size(&docs) == 3 && err.code == 0);
-    if (jdom_doc_ptr_vector_size(&docs) == 3) {
-        struct jdom_doc **d = jdom_doc_ptr_vector_begin(&docs);
+    bool ok = jdom_parse_all(json, n, 0, &docs, &ndocs, &err);
+    CHECK("parse_all", ok && ndocs == 3 && err.code == 0);
+    if (ndocs == 3) {
+        struct jdom_doc **d = docs;
         CHECK("parse_all docs", jdom_array_size(jdom_root(d[0])) == 1 &&
                                     jdom_array_size(jdom_root(d[1])) == 20001 &&
                                     jdom_doc_index(d[2]) == 2);
@@ -603,26 +609,21 @@ static void parse_all_tests(void)
         CHECK("parse_all big doc", jdom_get_int64(jdom_array_get(jdom_root(d[1]), 19999), &v) &&
                                        v == 19999);
     }
-    for (size_t k = 0; k < jdom_doc_ptr_vector_size(&docs); ++k) {
-        jdom_doc_free(jdom_doc_ptr_vector_begin(&docs)[k]);
-    }
-    jdom_doc_ptr_vector_resize_nostructor(&docs, 0);
-    ok = jdom_parse_all("1 2 x", 5, 0, &docs, &err);
+    free_docs(docs, ndocs);
+    ok = jdom_parse_all("1 2 x", 5, 0, &docs, &ndocs, &err);
     CHECK("parse_all keeps documents before an error",
-          !ok && jdom_doc_ptr_vector_size(&docs) == 2 && err.code == jstrm_err_syntax);
-    for (size_t k = 0; k < jdom_doc_ptr_vector_size(&docs); ++k) {
-        jdom_doc_free(jdom_doc_ptr_vector_begin(&docs)[k]);
-    }
-    jdom_doc_ptr_vector_resize_nostructor(&docs, 0);
+          !ok && ndocs == 2 && err.code == jstrm_err_syntax);
+    free_docs(docs, ndocs);
     /* JSON Lines written on Windows */
-    ok = jdom_parse_all("{\"a\":1}\r\n\r\n[2]\r\n", 16, JSTRM_JSONL, &docs, &err);
+    ok = jdom_parse_all("{\"a\":1}\r\n\r\n[2]\r\n", 16, JSTRM_JSONL, &docs, &ndocs, &err);
     CHECK("parse_all JSON Lines with CRLF",
-          ok && jdom_doc_ptr_vector_size(&docs) == 2 &&
-              jdom_type(jdom_root(jdom_doc_ptr_vector_begin(&docs)[1])) == JDOM_ARRAY);
-    for (size_t k = 0; k < jdom_doc_ptr_vector_size(&docs); ++k) {
-        jdom_doc_free(jdom_doc_ptr_vector_begin(&docs)[k]);
-    }
-    jdom_doc_ptr_vector_fini(&docs);
+          ok && ndocs == 2 && jdom_type(jdom_root(docs[1])) == JDOM_ARRAY);
+    free_docs(docs, ndocs);
+    /* no documents: a NULL array; and an error before the first document */
+    ok = jdom_parse_all("  \n ", 4, 0, &docs, &ndocs, &err);
+    CHECK("parse_all of nothing", ok && ndocs == 0 && docs == NULL);
+    ok = jdom_parse_all("x", 1, 0, &docs, &ndocs, &err);
+    CHECK("parse_all fails before any document", !ok && ndocs == 0 && docs == NULL);
 }
 
 /* ------------------------------------------------------ allocation failure */
@@ -650,15 +651,12 @@ static void alloc_failure_tests(void)
         if (phase == 0) {
             total = alloc_count;
         } else if (phase == 1) {
-            jdom_doc_ptr_vector docs;
-            jdom_doc_ptr_vector_init(&docs);
+            struct jdom_doc **docs;
+            size_t ndocs;
             alloc_count = 0;
-            jdom_parse_all(json, n, 0, &docs, NULL);
+            jdom_parse_all(json, n, 0, &docs, &ndocs, NULL);
             total = alloc_count;
-            for (size_t k = 0; k < jdom_doc_ptr_vector_size(&docs); ++k) {
-                jdom_doc_free(jdom_doc_ptr_vector_begin(&docs)[k]);
-            }
-            jdom_doc_ptr_vector_fini(&docs);
+            free_docs(docs, ndocs);
         } else {
             alloc_count = 0;
             struct jdom_doc *c = jdom_clone(jdom_root(base), 2);
@@ -679,16 +677,13 @@ static void alloc_failure_tests(void)
                 failed_cleanly = d == NULL && err.code == jstrm_err_nomem;
                 jdom_doc_free(d);
             } else if (phase == 1) {
-                jdom_doc_ptr_vector docs;
-                jdom_doc_ptr_vector_init(&docs);
+                struct jdom_doc **docs;
+                size_t ndocs;
                 struct jdom_error err;
-                bool ok = jdom_parse_all(json, n, 0, &docs, &err);
+                bool ok = jdom_parse_all(json, n, 0, &docs, &ndocs, &err);
                 failed_cleanly = !ok && err.code == jstrm_err_nomem;
-                for (size_t j = 0; j < jdom_doc_ptr_vector_size(&docs); ++j) {
-                    jdom_doc_free(jdom_doc_ptr_vector_begin(&docs)[j]);
-                }
-                alloc_fail_at = 0; /* fini doesn't allocate, but be sure */
-                jdom_doc_ptr_vector_fini(&docs);
+                alloc_fail_at = 0; /* freeing doesn't allocate, but be sure */
+                free_docs(docs, ndocs);
             } else {
                 struct jdom_doc *c = jdom_clone(jdom_root(base), 2);
                 char *s = c ? jdom_write_string(jdom_root(base), JDOM_WRITE_PRETTY, NULL) : NULL;

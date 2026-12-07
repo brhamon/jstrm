@@ -19,7 +19,7 @@ LIB_OBJECTS = $(LIB_SOURCES:%.c=$(OBJ)/%.o)
 JDOM_LIB = $(B)/libjdom.a
 JDOM_SOURCES = jdom.c jdom_vectors.c
 JDOM_OBJECTS = $(JDOM_SOURCES:%.c=$(OBJ)/%.o)
-JDOM_HEADERS = jdom.h jdom_vectors.h jdom_impl.h jdom_alloc.h
+JDOM_HEADERS = jdom.h jdom_impl.h jdom_alloc.h
 
 # test/jstrm_cli: a jstrm client that echoes its input; JSONTestSuite runs it
 CLI_SOURCES = test/jstrm_cli.c test/jstrm_cli_minimal.c test/jstrm_cli_flatten.c
@@ -275,7 +275,7 @@ LIBDIR ?= $(PREFIX)/lib
 INCLUDEDIR ?= $(PREFIX)/include
 BINDIR ?= $(PREFIX)/bin
 VERSION := $(shell sed -n 's/^\#define JSTRM_VERSION_STRING "\(.*\)"/\1/p' jstrm.h)
-PUBLIC_HEADERS = jstrm.h jstrm_export.h vector.h compatibility.h jdom.h jdom_vectors.h
+PUBLIC_HEADERS = jstrm.h jstrm_export.h jdom.h
 
 # (always regenerated: PREFIX may differ from the last install)
 $(B)/%.pc: %.pc.in FORCE

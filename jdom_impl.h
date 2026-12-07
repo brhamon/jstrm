@@ -57,6 +57,10 @@ DECLARE_VECTOR(jdom_member, struct jdom_member)
 DECLARE_VECTOR(jdom_frame, struct jdom_frame)
 DECLARE_VECTOR(jdom_slot, uint32_t)
 
+/* the documents jdom_parse_all collects; it hands their storage to the caller */
+typedef struct jdom_doc *jdom_doc_ptr;
+DECLARE_VECTOR(jdom_doc_ptr, jdom_doc_ptr)
+
 /* the contents of struct jdom_parser (jdom.h) */
 struct jdom_parser_impl {
     struct jstrm sax;

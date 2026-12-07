@@ -91,8 +91,8 @@ function(jstrm_warnings target)
     endif()
 endfunction()
 
-set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_export.h vector.h compatibility.h)
-set(JDOM_PUBLIC_HEADERS jdom.h jdom_vectors.h)
+set(JSTRM_PUBLIC_HEADERS jstrm.h jstrm_export.h)
+set(JDOM_PUBLIC_HEADERS jdom.h)
 
 # ------------------------------------------------------------------ libraries
 

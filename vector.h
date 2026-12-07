@@ -335,7 +335,7 @@ static inline Type *Name ## _vector_at(Name ## _vector *self, size_t pos) { \
 } \
 static inline size_t Name ## _vector_pos(Name ## _vector *self, Type *iter) { \
     assert(self->data <= iter && iter <= self->data + self->size); \
-    return JSTRM_CAST(size_t, iter - self->data); \
+    return (size_t)(iter - self->data); \
 } \
 static inline Type Name ## _vector_get(Name ## _vector *self, size_t pos) { \
     Type r; \

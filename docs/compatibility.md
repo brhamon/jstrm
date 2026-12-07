@@ -40,8 +40,8 @@ Within a major version:
     can change in any release.
   - `struct jstrm_sax` keeps its layout: no callback is added to it. A new
     kind of event would come with a new function.
-  - `struct jdom_value` (16 bytes), `struct jdom_member`, `struct jdom_error`
-    and `jdom_doc_ptr_vector` keep their layouts. The value of the `tag`
+  - `struct jdom_value` (16 bytes), `struct jdom_member` and
+    `struct jdom_error` keep their layouts. The value of the `tag`
     field of `struct jdom_value` is private.
   - `struct jdom_doc` is opaque.
 - **Values compiled into programs never change:** the `jstrm_err_*` and
@@ -73,12 +73,9 @@ These can change in any release:
   `jstrm_state_name`, and the text of error messages (such as
   `jdom_error.message`). Compare codes, not strings.
 - the contents of the opaque storage, and the private headers
-  (`jstrm_impl.h`, `jdom_impl.h`, `jstrm_alloc.h`, `jdom_alloc.h`), which
-  aren't installed
-- in `vector.h` and `compatibility.h`, everything except what
-  `jdom_doc_ptr_vector` needs. These headers are installed only because
-  `jdom_vectors.h` uses them. `JSTRM_UNUSED`, `JSTRM_CAST` and the `DECLARE_VECTOR*` and
-  `DEFINE_VECTOR*` macros aren't meant for programs to use.
+  (`jstrm_impl.h`, `jdom_impl.h`, `jstrm_alloc.h`, `jdom_alloc.h`,
+  `vector.h`, `compatibility.h`, the `*_vectors.h` headers), which aren't
+  installed
 - the programs (`jdom_dump`, `jstrm_cli`, and the examples): their names,
   options and output
 - performance, memory use, and the number and size of allocations

@@ -4,9 +4,8 @@
 # ctest: the shared libraries export the documented API and nothing else.
 # Run with -DNM=path/to/nm -DLIBS=libjstrm.so;libjdom.so (ELF platforms).
 #
-# Allowed: jstrm_* and jdom_* functions and data, except the internal vectors
-# (jdom_member, jdom_frame, jdom_slot); jdom_doc_ptr_vector_* is public
-# (jdom_parse_all). Everything else, such as char_vector_*, must be hidden.
+# Allowed: jstrm_* and jdom_* functions and data. The vectors (vector.h) are
+# all internal, so any *_vector_* symbol, like everything else, must be hidden.
 set(bad "")
 set(count 0)
 foreach(lib IN LISTS LIBS)
@@ -23,7 +22,7 @@ foreach(lib IN LISTS LIBS)
         endif()
         set(sym "${CMAKE_MATCH_1}")
         math(EXPR count "${count} + 1")
-        if(NOT sym MATCHES "^(jstrm|jdom)_" OR sym MATCHES "^jdom_(member|frame|slot)_vector_")
+        if(NOT sym MATCHES "^(jstrm|jdom)_" OR sym MATCHES "_vector_")
             list(APPEND bad "${sym} (${lib})")
         endif()
     endforeach()
