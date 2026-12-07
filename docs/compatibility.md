@@ -41,13 +41,17 @@ Within a major version:
   - `struct jstrm_sax` keeps its layout: no callback is added to it. A new
     kind of event would come with a new function.
   - `struct jdom_value` (16 bytes), `struct jdom_member` and
-    `struct jdom_error` keep their layouts. The value of the `tag`
+    `struct jdom_error` keep their layouts.
+  - `struct jdom_match` keeps the offsets of its fields, but may gain new
+    fields at the end in a minor release. jdom creates it and passes a
+    pointer to your callback: read it through that pointer, and don't
+    declare, copy, or allocate one. The value of the `tag`
     field of `struct jdom_value` is private.
   - `struct jdom_doc` is opaque.
 - **Values compiled into programs never change:** the `jstrm_err_*` and
   `jdom_err_*` codes, the values of `enum jdom_type`, the flag bits
-  (`JSTRM_*`, `JDOM_DUP_*`), `JDOM_CLONE_ALL`, and the writer options
-  (`JDOM_WRITE_*`).
+  (`JSTRM_*`, `JDOM_DUP_*`), `JDOM_CLONE_ALL`, `JDOM_MATCH_DETACH`, and the
+  writer options (`JDOM_WRITE_*`).
 - **New flags and codes:**
   - New flags and writer options may be added in minor releases, in the bits
     reserved for them. Older libraries reject reserved bits (`jstrm_err_flags`,
@@ -60,6 +64,9 @@ Within a major version:
 - **Behavior:**
   - What each set of flags accepts and rejects stays the same, apart from
     bug fixes.
+  - A match pattern that is accepted keeps its meaning. A minor release may
+    accept syntax that is rejected now (`jdom_err_pattern`), such as more of
+    jq's.
   - The writer's output for a given value and options stays the same, byte
     for byte, apart from bug fixes.
   - The default limits (`JSTRM_DEFAULT_MAX_DEPTH`, `JSTRM_DEFAULT_MAX_STRING`)

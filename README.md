@@ -298,11 +298,13 @@ Every accessor accepts `NULL` and returns a "not found" result for it, so a
 chain of lookups needs only one check at the end.
 
 For streams, `jdom_parser_init`, `jdom_parser_update`, and
-`jdom_parser_finish` work like jstrm's functions, and your callback gets each
-top-level document as soon as it is complete. That document is borrowed and
-is reused for the next one, so it stays small even for an endless stream of
-JSON Lines. `jdom_clone` copies a tree (or part of one) that you want to
-keep.
+`jdom_parser_finish` work like jstrm's functions. With `jdom_parser_match`
+you name what you want with a jq path: `.` for each top-level document, or
+something like `.data[]` for each element of an array inside one, delivered
+as soon as it is complete. What you get is borrowed and its memory reused,
+so it stays small even for an endless stream of JSON Lines, and with
+`JDOM_MATCH_DETACH` even for one huge array. `jdom_clone` copies a tree (or
+part of one) that you want to keep.
 
 Owned documents can be edited, and new ones built from scratch:
 

@@ -8,6 +8,7 @@ Everything is declared in `jdom.h`, which includes `jstrm.h`; link with
 - [Concepts](#concepts): documents, borrowed and owned trees, values
 - [Parsing a buffer](#parsing-a-buffer): `jdom_parse`, `jdom_parse_all`
 - [Parsing a stream](#parsing-a-stream): `jdom_parser_init`, `jdom_parser_update`, `jdom_parser_finish`, and friends
+- [Matches](#matches): `jdom_parser_match`, patterns, and detaching values
 - [Documents](#documents): `jdom_root`, `jdom_doc_index`, `jdom_doc_warnings`, `jdom_doc_memory`, `jdom_doc_truncated`, `jdom_doc_free`
 - [Values](#values): `jdom_type`, `jdom_is_null`, `jdom_get_bool`, `jdom_get_int64`, `jdom_get_uint64`, `jdom_get_double`, `jdom_double_precision`, `jdom_get_string`
 - [Arrays](#arrays): `jdom_array_size`, `jdom_array_get`, `jdom_array_begin`, `jdom_array_end`
@@ -27,10 +28,10 @@ array, or a scalar. Strict JSON has exactly one; with `JSTRM_MULTI_VALUE` or
 JSON Lines there may be any number. jdom represents each as a `struct
 jdom_doc`, whose root value you get with `jdom_root`.
 
-**Borrowed and owned.** The streaming parser passes each document to your
-callback as soon as it is complete. That document is **borrowed**: it and
-every pointer into it are valid only until the callback returns, because
-jdom reuses its memory for the next document. To keep a document or any part
+**Borrowed and owned.** The streaming parser passes each document, or each
+value you ask for with a [pattern](#matches), to your callback as soon as it
+is complete. What it passes is **borrowed**: it and every pointer into it
+are valid only until the callback returns, because jdom reuses its memory. To keep a document or any part
 of it, copy it with `jdom_clone`.
 
 Documents from `jdom_parse`, `jdom_parse_all`, `jdom_clone`, and
@@ -130,14 +131,13 @@ jdom_free(docs);
 
 ## Parsing a stream
 
-The streaming parser works like jstrm, but calls you once per document
-instead of once per token.
+The streaming parser works like jstrm: feed it input in pieces of any size.
+It builds the documents, and calls you with the parts you ask for with
+[matches](#matches): each whole document (the pattern `.`), or values inside
+documents as soon as each is complete.
 
 ```c
-typedef bool (*jdom_document_cb)(void *cargo, const struct jdom_doc *doc);
-
-void jdom_parser_init(struct jdom_parser *p, unsigned flags,
-                      jdom_document_cb cb, void *cargo);
+void jdom_parser_init(struct jdom_parser *p, unsigned flags);
 void jdom_parser_set_max_string(struct jdom_parser *p, size_t max_bytes);
 void jdom_parser_set_max_depth(struct jdom_parser *p, unsigned max_depth);
 bool jdom_parser_update(struct jdom_parser *p, const char *input, size_t sz);
@@ -156,12 +156,9 @@ accept a `NULL` parser.
 ### jdom_parser_init
 
 Prepares `p` to parse with `flags` (jstrm flags and jdom
-[options](#options)). For each completed document it calls
-`cb(cargo, doc)`. `doc` is borrowed (see [Concepts](#concepts)). The callback
-returns `true` to continue, or `false` to stop parsing, which
-`jdom_parser_finish` then reports as `jstrm_err_cancel`.
-
-The callback must not call `jdom_parser_update` or `jdom_parser_finish`.
+[options](#options)). Add patterns with
+[`jdom_parser_match`](#jdom_parser_match) before the first
+`jdom_parser_update`. A parser with no patterns only checks its input.
 
 ### jdom_parser_set_max_string
 
@@ -173,10 +170,8 @@ Limits the length in bytes of any one string or key, as
 
 Limits how deeply arrays and objects may nest, as
 [`jstrm_set_max_depth`](jstrm.md#jstrm_set_max_depth) does (default 1024).
-`jdom_clone` and `jdom_write` use one level of C stack recursion per level
-of nesting, so a very large limit needs a correspondingly
-large thread stack. Call it after `jdom_parser_init` and before the first
-`jdom_parser_update`.
+jdom doesn't recurse on nesting, so any limit is safe for the C stack. Call
+it after `jdom_parser_init` and before the first `jdom_parser_update`.
 
 ### jdom_parser_update
 
@@ -186,8 +181,8 @@ once there has been a fatal error; after that, further calls do nothing.
 ### jdom_parser_finish
 
 Ends the input, delivers the last document if it is complete, and frees all
-of the parser's memory. Always call it, even after an error. Returns `true`
-if there was no fatal error.
+of the parser's memory, its patterns included. Always call it, even after an
+error. Returns `true` if there was no fatal error.
 
 ### jdom_parser_error
 
@@ -196,11 +191,10 @@ The first fatal error, or one with `code` 0 if there was none. Valid until
 
 ### jdom_parser_documents, jdom_parser_skipped
 
-The number of documents delivered to the callback, and, with
-`JSTRM_RECOVER_LINES`, the number of lines dropped because of errors. A
-dropped line's error isn't reported through `jdom_parser_error`, since it is
-not fatal; only the count is kept. Both may be called after
-`jdom_parser_finish`.
+The number of documents completed, and, with `JSTRM_RECOVER_LINES`, the
+number of lines dropped because of errors. A dropped line's error isn't
+reported through `jdom_parser_error`, since it is not fatal; only the count
+is kept. Both may be called after `jdom_parser_finish`.
 
 ### Example
 
@@ -208,11 +202,11 @@ not fatal; only the count is kept. Both may be called after
 #include <stdio.h>
 #include "jdom.h"
 
-static bool on_doc(void *cargo, const struct jdom_doc *doc)
+static bool on_doc(void *cargo, const struct jdom_match *m)
 {
     long *total = cargo;
     int64_t qty;
-    if (jdom_get_int64(jdom_object_get(jdom_root(doc), "qty"), &qty)) *total += qty;
+    if (jdom_get_int64(jdom_object_get(m->value, "qty"), &qty)) *total += qty;
     return true;
 }
 
@@ -220,7 +214,8 @@ int main(void)
 {
     long total = 0;
     struct jdom_parser p;
-    jdom_parser_init(&p, JSTRM_RECOVER_LINES, on_doc, &total);
+    jdom_parser_init(&p, JSTRM_RECOVER_LINES);
+    jdom_parser_match(&p, ".", 0, on_doc, &total, NULL);
     char buf[65536];
     size_t n;
     while ((n = fread(buf, 1, sizeof(buf), stdin)) > 0) {
@@ -236,6 +231,137 @@ int main(void)
 
 Because each document's memory is reused for the next, this runs in memory
 proportional to the largest record, not to the input.
+
+## Matches
+
+A match calls you back with each value that completes at a path you name.
+The pattern `.` names each whole document; other patterns name values
+inside documents, delivered as soon as each one is complete, without
+waiting for the rest of the document. With `JDOM_MATCH_DETACH` the values
+are also dropped from the document after the callback, so a huge array, or
+one that arrives slowly over a network, is processed in the memory of one
+element.
+
+```c
+struct jdom_match {
+    const struct jdom_value *value; /* borrowed: valid until the callback returns */
+    const struct jdom_doc *doc;     /* for a "." match, the finished document; else NULL */
+    int pattern;                    /* the id jdom_parser_match returned */
+    size_t document;                /* which top-level document, from 0 */
+    size_t index;                   /* position in its array or object; SIZE_MAX for "." */
+    const char *key;                /* its member key (NUL-terminated), or NULL */
+    size_t key_len;
+};
+
+typedef bool (*jdom_match_cb)(void *cargo, const struct jdom_match *m);
+
+#define JDOM_MATCH_DETACH (1u << 0)
+
+int jdom_parser_match(struct jdom_parser *p, const char *pattern, unsigned options,
+                      jdom_match_cb cb, void *cargo, struct jdom_error *err);
+```
+
+### Patterns
+
+Patterns are jq paths:
+
+| Pattern | Names |
+|---|---|
+| `.` | each document |
+| `.name` | the member `name` of an object |
+| `.["any key"]`, `."any key"` | a member whose key isn't only letters, digits and `_` |
+| `[N]` | element N of an array (from 0) |
+| `[]` | every element of an array, and every member of an object |
+
+Steps follow one another: `.data[].id`, `.["a b"][0]`, `.choices[].delta.content`.
+A `[` may follow a step without a dot, and may also have one (`.a[0]` and
+`.a.[0]` are the same). `.name` is shorthand for `.["name"]`. Quoted keys
+are JSON strings, with JSON's escapes, and must be valid UTF-8. Nothing
+else is accepted: no whitespace outside strings, negative indexes, slices,
+`..`, `?`, `|`, or filters.
+
+`[N]` and `[]` never match a scalar, a name never matches an array element,
+and `[N]` never matches an object member. So `.[42]` is element 42 of an
+array, and `.["42"]` the member with key `"42"`.
+
+`[]` matches both elements and members, as in jq. A callback that wants
+only one kind, or only some keys, checks the match and returns `true` at
+once for the rest: `m->key` is `NULL` for an array element and the key for
+an object member.
+
+For the input `{"a":42,"b":[1,2,3]}`:
+
+| Pattern(s) | Callbacks, in order |
+|---|---|
+| `.b[]` | `1`, `2`, `3` (index 0, 1, 2), each as soon as it is parsed |
+| `.b` | `[1,2,3]` (key `"b"`, index 1), when its `]` arrives |
+| `.b[]` and `.b` | `1`, `2`, `3`, then `[1,2,3]` |
+| `.b[]` detached, and `.b` | `1`, `2`, `3`, then `[]` |
+| `.b[]` and `.` | `1`, `2`, `3`, then the document |
+| `.a[]` | none |
+
+### jdom_parser_match
+
+Adds a pattern to `p`. Call it after `jdom_parser_init` and before the first
+`jdom_parser_update` or `jdom_parser_finish`; a parser takes at most 64
+patterns, `.` included. The pattern is copied. `options` is 0 or
+`JDOM_MATCH_DETACH`. Several patterns may share a callback; `m->pattern`
+tells them apart.
+
+Returns the pattern's id (0 for the first, then 1, 2, ...), or -1 with `*err`
+set if `err` isn't `NULL`:
+
+- `jdom_err_pattern` for a syntax error (`err->offset` and `err->col` point
+  into the pattern), a 65th pattern, or a call after parsing started
+- `jdom_err_flags` for unknown options
+- `jstrm_err_nomem` when out of memory
+
+A failed call doesn't affect the parser.
+
+### When callbacks are called
+
+- **As values complete:** a scalar as soon as it is parsed, an array or
+  object when it closes. Nested matches come innermost first. If several
+  patterns match one value, they are called in the order they were added.
+- **Before the document is known to be valid.** If the input turns out to
+  be bad later, or a JSON Lines line is dropped by `JSTRM_RECOVER_LINES`,
+  the values already delivered stand.
+- **`.` is the exception:** it is called at the end of each document that
+  completed, after every other match in it. `m->value` is the root,
+  `m->doc` the document, and `m->document` its index. For other matches
+  `m->doc` is `NULL`, because the document isn't finished.
+- **Borrowed:** `m->value` and `m->key` are valid only until the callback
+  returns. Copy what you keep with `jdom_clone`.
+- **Duplicate keys:** a value that `JDOM_DUP_FIRST_WINS` discards isn't
+  delivered; one that replaces an earlier value (`JDOM_DUP_LAST_WINS`) is.
+- **`m->index`** is the value's position in its array or object, counting
+  in input order, detached values and discarded duplicates included.
+- **Stopping:** a callback returns `true` to continue, or `false` to stop
+  parsing, which `jdom_parser_finish` reports as `jstrm_err_cancel`. A
+  callback must not call `jdom_parser_update` or `jdom_parser_finish`.
+
+### Detaching
+
+With `JDOM_MATCH_DETACH`, after the value's callbacks it is dropped from its
+parent and the memory it used is reused. Matches of enclosing values, and
+`.`, see the document without it. For example, `.data[]` detached, plus
+`.`, delivers each item and then the rest of the document, with an empty
+`data`. A detached member is no longer considered by duplicate-key
+checking. Detaching has no effect on `.`. With a `NULL` callback, a detached
+pattern just drops values from the documents.
+
+```c
+/* each run as it arrives, in the memory of one run */
+static bool on_run(void *cargo, const struct jdom_match *m)
+{
+    const char *branch = jdom_get_string(jdom_object_get(m->value, "headBranch"), NULL);
+    if (branch != NULL) printf("run %zu: %s\n", m->index, branch);
+    return true;
+}
+
+jdom_parser_init(&p, 0);
+jdom_parser_match(&p, ".[]", JDOM_MATCH_DETACH, on_run, NULL, NULL);
+```
 
 ## Documents
 
@@ -789,7 +915,7 @@ the low 16 bits (`JSTRM_FLAGS_MASK`) and jdom the high 16. Any of
 [jstrm's flags](jstrm.md#flags) may be used.
 
 ```c
-jdom_parser_init(&p, JSTRM_JSON5 | JDOM_DUP_LAST_WINS, on_doc, ctx);
+jdom_parser_init(&p, JSTRM_JSON5 | JDOM_DUP_LAST_WINS);
 ```
 
 ### Duplicate keys
@@ -856,6 +982,7 @@ jdom's:
 | `jdom_err_duplicate_key` | 100 | a duplicate key, with `JDOM_DUP_ERROR`. The position is the `:` after the repeated key |
 | `jdom_err_too_large` | 101 | a string, key, array, or object with more than 2^32 - 1 bytes or entries |
 | `jdom_err_flags` | 102 | flags not allowed by the function, such as `JSTRM_MULTI_VALUE` for `jdom_parse`, or [reserved bits](#reserved-bits) |
+| `jdom_err_pattern` | 103 | a bad [`jdom_parser_match`](#jdom_parser_match) pattern, a 65th pattern, or one added after parsing started. The position is in the pattern |
 
 The values are fixed: later versions may add codes, but never change these.
 

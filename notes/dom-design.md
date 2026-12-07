@@ -1,9 +1,9 @@
 # jdom: a DOM library layered on jstrm (design, revision 6)
 
-Status: implemented through revision 5 (modifiable documents and writer
-options), whose sections are marked **(rev 5)**. Revision 6 (callbacks at
-paths, replacing the per-document callback) is designed, not yet
-implemented; see [Matches (rev 6)](#matches-callbacks-at-paths-rev-6).
+Status: implemented through revision 6. Revision 5 (modifiable documents
+and writer options) has its sections marked **(rev 5)**; revision 6
+(callbacks at paths, replacing the per-document callback) is
+[Matches (rev 6)](#matches-callbacks-at-paths-rev-6).
 
 Decisions so far:
 
@@ -953,10 +953,33 @@ Found during implementation:
    arguments. This breaks the API, so it lands before 1.0.
 2. Patterns are the path subset of jq. `[]` matches object members as well
    as array elements, as in jq; keys that need quoting are written
-   `.["..."]` (or jq's `."..."`).
+   `.["..."]` (or jq's `."..."`). The ambiguity of `[]` is deliberate: a
+   callback that wants only elements, only members, or only some keys checks
+   `m->key` and returns early. That also covers globbing, so the pattern
+   language gains no `[*]` or wildcards of its own.
 3. At most 64 patterns per parser.
 4. A match reports the innermost key and index; full-path accessors can be
    added later without breaking anything.
+
+Found during implementation:
+
+- **Quoted keys are decoded by jstrm.** The pattern compiler hands each
+  quoted key to a small jstrm parse (with `JSTRM_STRICT_UNICODE`), so its
+  escapes and UTF-8 rules are exactly those of keys in the input.
+- **Cost.** Matching is gated on a flag that is set only when a pattern
+  other than `.` exists, so `.` alone costs what no patterns cost.
+  `deliver` and `child_begin` are `JSTRM_NOINLINE`: inlined, they made
+  `add_value` big enough that gcc stopped inlining two vector helpers into
+  `jd_end`. What remains is one check per key, string, and container start:
+  callgrind counts 0.8% more instructions than 0.3.0's parser on a 3.6 MB
+  sample, and wall-clock medians on 45 MB (aligned builds, interleaved runs)
+  show no difference (166.8 MB/s before; 168.3 with no patterns, 167.2 with
+  `.`). With patterns: `.data[]` over 250,000 items 159 MB/s,
+  `.data[].meta.c` 154 MB/s, and `.data[]` detached 181 MB/s, faster than
+  no patterns because the memory is reused.
+- **The differential fuzz check** (`fuzz_jdom`) builds patterns from the
+  parsed document itself, so they match often; random pattern text almost
+  never would.
 
 ## Thread safety
 

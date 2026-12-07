@@ -9,6 +9,13 @@ change is listed here.
 
 ### Breaking changes
 
+- **The jdom parser calls back through matches.** `jdom_parser_init(p, flags)`
+  no longer takes a callback, and `jdom_document_cb` is gone. Add patterns
+  with `jdom_parser_match` instead; the old per-document callback is the
+  pattern `.`:
+  `jdom_parser_init(&p, flags); jdom_parser_match(&p, ".", 0, on_doc, ctx, NULL);`.
+  The callback receives a `const struct jdom_match *`: the document is
+  `m->doc`, its root `m->value`. See "Added" below.
 - **`jdom_parse_all` returns a plain array:**
   `bool jdom_parse_all(const char *json, size_t sz, unsigned flags, struct jdom_doc ***docs, size_t *count, struct jdom_error *err)`.
   `*docs` is set to a new array of `*count` owned documents (`NULL` when
@@ -31,6 +38,13 @@ change is listed here.
 
 ### Added
 
+- **Matches** (`jdom_parser_match`): name values with a jq path (`.data[]`,
+  `.["a b"][0]`, `.choices[].delta.content`; `.` for each document) and get
+  each one as soon as it is complete, without waiting for the rest of the
+  document. With `JDOM_MATCH_DETACH` the values are dropped from the document
+  after the callback, so a huge or slowly streamed array is processed in the
+  memory of one element. Up to 64 patterns per parser. New error code
+  `jdom_err_pattern` (103).
 - **Examples:** `examples/ghruns_jstrm.c` and `examples/ghruns_jdom.c`
   filter the output of `gh run list --json ...`; `examples/echo_jstrm.c`
   and `examples/echo_jdom.c` read JSON and write it back out compactly.

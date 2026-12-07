@@ -28,6 +28,9 @@
  *     the policy says
  *   - last-wins, first-wins, or error policy results that do not agree with
  *     the keep-all tree
+ *   - matches (patterns built from a parsed document) that differ from a
+ *     walk of the plain parse's documents, or a document that, with a
+ *     pattern detached, differs from the plain one with those values removed
  *   - an allocation failure that is not reported as jstrm_err_nomem
  *
  * Build with `make fuzz_jdom` (clang, libFuzzer) or `make fuzz_jdom_replay`.
@@ -371,8 +374,9 @@ struct dom_run {
     struct log log;  /* the documents, walked */
 };
 
-static bool on_doc(void *cargo, const struct jdom_doc *doc)
+static bool on_doc(void *cargo, const struct jdom_match *m)
 {
+    const struct jdom_doc *doc = m->doc;
     struct dom_run *r = cargo;
     walk(&r->log, jdom_root(doc));
     log_tag(&r->log, 'D');
@@ -395,7 +399,8 @@ static struct result dom_parse(struct dom_run *r, unsigned flags, const uint8_t 
                                size_t chunk)
 {
     struct jdom_parser p;
-    jdom_parser_init(&p, flags | r->policy, on_doc, r);
+    jdom_parser_init(&p, flags | r->policy);
+    jdom_parser_match(&p, ".", 0, on_doc, r, NULL);
     if (chunk == 0) chunk = sz ? sz : 1;
     for (size_t ofs = 0; ofs < sz; ofs += chunk) {
         if (!jdom_parser_update(&p, (const char *)text + ofs, sz - ofs < chunk ? sz - ofs : chunk)) break;
@@ -506,6 +511,299 @@ static void check_policy(unsigned flags, unsigned policy, const uint8_t *text, s
     free_docs(p, np);
 }
 
+/* ---------------------------------------------------------------- matches */
+
+/*
+ * Matches, checked against an independent model: patterns are built from a
+ * parsed document (a path to one of its values, the same path with some
+ * steps made [], and .[]), written out as text in the various quoting forms,
+ * and given to the parser with ".". For each document, the matches it
+ * reported must be exactly what a walk of the plain parse's document gives:
+ * every value in post-order (innermost first), each pattern whose steps
+ * match its path, in registration order. With one pattern detached, the
+ * walk removes the values it matches from a clone as it goes, and the "."
+ * document must equal that clone.
+ */
+
+enum { T_KEY, T_INDEX, T_ANY };
+#define MAX_TSTEPS 8
+#define NPATS 3 /* plus "." */
+
+struct tstep {
+    int kind;
+    const char *key; /* in the plain parse's document */
+    size_t len;
+    size_t index;
+};
+
+struct tpattern {
+    struct tstep steps[MAX_TSTEPS];
+    size_t n;
+    struct log text; /* NUL-terminated */
+};
+
+struct pstep { /* a step of a value's path */
+    bool is_key;
+    const char *key;
+    size_t len;
+    size_t index; /* in input order */
+};
+
+static uint32_t rng_next(uint32_t *state)
+{
+    *state = *state * 1103515245u + 12345u;
+    return *state >> 8;
+}
+
+static bool is_name(const char *s, size_t n)
+{
+    if (n == 0) return false;
+    for (size_t i = 0; i < n; ++i) {
+        char c = s[i];
+        bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+        if (!letter && !(i > 0 && c >= '0' && c <= '9')) return false;
+    }
+    return true;
+}
+
+/* the pattern's text, in a form chosen at random for each step */
+static void pattern_text(struct tpattern *p, uint32_t *rng)
+{
+    p->text.n = 0;
+    if (p->n == 0) log_raw(&p->text, ".", 1);
+    for (size_t i = 0; i < p->n; ++i) {
+        const struct tstep *st = &p->steps[i];
+        uint32_t form = rng_next(rng) % 3;
+        bool dot = i == 0 || form == 0;
+        char num[32];
+        if (st->kind == T_ANY) {
+            log_raw(&p->text, dot ? ".[]" : "[]", dot ? 3 : 2);
+        } else if (st->kind == T_INDEX) {
+            int n = snprintf(num, sizeof(num), "%s[%zu]", dot ? "." : "", st->index);
+            log_raw(&p->text, num, (size_t)n);
+        } else if (form == 0 && is_name(st->key, st->len)) {
+            log_raw(&p->text, ".", 1);
+            log_raw(&p->text, st->key, st->len);
+        } else {
+            size_t esc_len;
+            char *esc = jstrm_utf8_to_json_string(st->key, st->len, &esc_len);
+            CHECK(esc != NULL, "out of memory in the harness");
+            bool bracket = form != 1;
+            log_raw(&p->text, bracket ? (i == 0 || form == 0 ? ".[\"" : "[\"") : ".\"",
+                    bracket ? (i == 0 || form == 0 ? 3 : 2) : 2);
+            log_raw(&p->text, esc, esc_len);
+            log_raw(&p->text, bracket ? "\"]" : "\"", bracket ? 2 : 1);
+            jstrm_free(esc);
+        }
+    }
+    log_raw(&p->text, "", 1);
+}
+
+/* patterns from a document: a path to one of its values, the same with some
+ * steps made [], and .[] or .[][] */
+static void build_patterns(const struct jdom_value *root, uint32_t *rng, struct tpattern *pats)
+{
+    struct tpattern *p0 = &pats[0];
+    p0->n = 0;
+    const struct jdom_value *v = root;
+    while (p0->n < MAX_TSTEPS && (jdom_type(v) == JDOM_ARRAY || jdom_type(v) == JDOM_OBJECT) &&
+           v->len > 0 && (p0->n == 0 || rng_next(rng) % 4 != 0)) {
+        size_t i = rng_next(rng) % v->len;
+        struct tstep *st = &p0->steps[p0->n++];
+        if (jdom_type(v) == JDOM_ARRAY) {
+            st->kind = T_INDEX;
+            st->index = i;
+            v = &v->u.items[i];
+        } else {
+            st->kind = T_KEY;
+            st->key = v->u.members[i].key;
+            st->len = v->u.members[i].key_len;
+            v = &v->u.members[i].value;
+        }
+    }
+    if (p0->n == 0) { /* a scalar document */
+        p0->steps[0].kind = T_ANY;
+        p0->n = 1;
+    }
+    pats[1].n = p0->n;
+    for (size_t i = 0; i < p0->n; ++i) {
+        pats[1].steps[i] = p0->steps[i];
+        if (rng_next(rng) % 2) pats[1].steps[i].kind = T_ANY;
+    }
+    pats[2].n = 1 + rng_next(rng) % 2;
+    pats[2].steps[0].kind = pats[2].steps[1].kind = T_ANY;
+    for (int k = 0; k < NPATS; ++k) pattern_text(&pats[k], rng);
+}
+
+static bool path_matches(const struct tpattern *p, const struct pstep *path, size_t depth)
+{
+    if (p->n != depth) return false;
+    for (size_t i = 0; i < depth; ++i) {
+        const struct tstep *st = &p->steps[i];
+        if (st->kind == T_ANY) continue;
+        if (st->kind == T_INDEX && (path[i].is_key || path[i].index != st->index)) return false;
+        if (st->kind == T_KEY && (!path[i].is_key || path[i].len != st->len ||
+                                  (st->len != 0 && memcmp(path[i].key, st->key, st->len) != 0))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void log_entry(struct log *l, int pattern, size_t doc, size_t index, const char *key,
+                      size_t key_len, const struct jdom_value *v)
+{
+    char head[100];
+    int n = snprintf(head, sizeof(head), "p%d d%zu i%zu k%zu:", pattern, doc, index,
+                     key != NULL ? key_len : SIZE_MAX);
+    log_raw(l, head, (size_t)n);
+    if (key != NULL) log_raw(l, key, key_len);
+    char *text = jdom_write_string(v, 0, NULL);
+    CHECK(text != NULL, "jdom_write_string failed");
+    log_raw(l, "=", 1);
+    log_raw(l, text, strlen(text));
+    log_raw(l, "\n", 1);
+    jdom_free(text);
+}
+
+struct expect {
+    const struct tpattern *pats;
+    int detach; /* the detached pattern, or -1 */
+    size_t doc;
+    struct jdom_doc *clone;
+    struct log out;
+    struct pstep path[1100];
+};
+
+/* Walk v (in the clone) after its children; returns true if v is to be
+ * removed from its parent (detached). */
+static bool expect_walk(struct expect *e, struct jdom_value *v, size_t depth)
+{
+    enum jdom_type t = jdom_type(v);
+    if ((t == JDOM_ARRAY || t == JDOM_OBJECT) && depth < sizeof(e->path) / sizeof(e->path[0]) - 1) {
+        size_t n = v->len, pos = 0;
+        for (size_t i = 0; i < n; ++i) {
+            struct pstep *ps = &e->path[depth];
+            struct jdom_value *child;
+            ps->index = i;
+            if (t == JDOM_ARRAY) {
+                ps->is_key = false;
+                ps->key = NULL;
+                ps->len = 0;
+                child = jdom_mut(e->clone, &v->u.items[pos]);
+            } else {
+                ps->is_key = true;
+                ps->key = v->u.members[pos].key;
+                ps->len = v->u.members[pos].key_len;
+                child = jdom_mut(e->clone, &v->u.members[pos].value);
+            }
+            CHECK(child != NULL, "jdom_mut refused a value of its own document");
+            if (expect_walk(e, child, depth + 1)) {
+                bool removed = t == JDOM_ARRAY ? jdom_array_remove(e->clone, v, pos)
+                                               : jdom_object_remove_at(e->clone, v, pos);
+                CHECK(removed, "removing a member failed");
+            } else {
+                ++pos;
+            }
+        }
+    }
+    if (depth == 0) return false;
+    const struct pstep *last = &e->path[depth - 1];
+    bool detach = false;
+    for (int k = 0; k < NPATS; ++k) {
+        if (!path_matches(&e->pats[k], e->path, depth)) continue;
+        log_entry(&e->out, k, e->doc, last->index, last->key, last->len, v);
+        detach = detach || k == e->detach;
+    }
+    return detach;
+}
+
+struct match_run {
+    struct jdom_doc **docs; /* the plain parse */
+    size_t ndocs;
+    const struct tpattern *pats;
+    int detach;
+    struct log actual; /* this document's matches so far */
+};
+
+static bool fm_value(void *cargo, const struct jdom_match *m)
+{
+    struct match_run *r = cargo;
+    CHECK(m->doc == NULL && m->index != SIZE_MAX, "a match has a document or no index");
+    log_entry(&r->actual, m->pattern, m->document, m->index, m->key, m->key_len, m->value);
+    return true;
+}
+
+static bool fm_document(void *cargo, const struct jdom_match *m)
+{
+    struct match_run *r = cargo;
+    CHECK(m->doc != NULL && m->index == SIZE_MAX && m->key == NULL && m->pattern == NPATS &&
+              m->document == jdom_doc_index(m->doc) && m->document < r->ndocs,
+          "a document match is malformed");
+    static struct expect e; /* big: the path */
+    e.pats = r->pats;
+    e.detach = r->detach;
+    e.doc = m->document;
+    e.out.n = 0;
+    e.clone = jdom_clone(jdom_root(r->docs[m->document]), JDOM_CLONE_ALL);
+    CHECK(e.clone != NULL, "jdom_clone failed");
+    expect_walk(&e, jdom_mut(e.clone, jdom_root(e.clone)), 0);
+    if (!log_equal(&e.out, &r->actual)) {
+        fprintf(stderr, "fuzz_jdom: matches differ (patterns %s %s %s, detached %d)\n--- expected\n%.*s--- got\n%.*s",
+                r->pats[0].text.p, r->pats[1].text.p, r->pats[2].text.p, r->detach, (int)e.out.n,
+                e.out.p ? e.out.p : "", (int)r->actual.n, r->actual.p ? r->actual.p : "");
+        abort();
+    }
+    CHECK(tree_equal(m->value, jdom_root(e.clone), false), "the document after detaching differs");
+    jdom_doc_free(e.clone);
+    r->actual.n = 0;
+    return true;
+}
+
+static void check_matches(unsigned flags, const uint8_t *text, size_t sz, size_t chunk)
+{
+    /* a line abandoned by JSTRM_RECOVER_LINES has matches but no document */
+    if (flags & JSTRM_RECOVER_LINES) return;
+    flags |= JSTRM_MULTI_VALUE; /* as jdom_parse_all implies */
+    struct jdom_doc **docs;
+    size_t ndocs;
+    bool ok = jdom_parse_all((const char *)text, sz, flags, &docs, &ndocs, NULL);
+    uint32_t rng = 2166136261u;
+    for (size_t i = 0; i < sz; ++i) rng = (rng ^ text[i]) * 16777619u;
+    if (ndocs > 0) {
+        struct tpattern pats[NPATS];
+        memset(pats, 0, sizeof(pats));
+        build_patterns(jdom_root(docs[rng % ndocs]), &rng, pats);
+        for (int detach = -1; detach < NPATS; detach += 1 + (int)(rng_next(&rng) % NPATS)) {
+            struct match_run r = {docs, ndocs, pats, detach, {0}};
+            struct jdom_parser p;
+            struct jdom_error err;
+            jdom_parser_init(&p, flags);
+            for (int k = 0; k < NPATS; ++k) {
+                int id = jdom_parser_match(&p, pats[k].text.p, k == detach ? JDOM_MATCH_DETACH : 0,
+                                           fm_value, &r, &err);
+                if (id != k) {
+                    fprintf(stderr, "fuzz_jdom: pattern %s rejected: %s at %zu\n", pats[k].text.p,
+                            err.message, err.offset);
+                    abort();
+                }
+            }
+            CHECK(jdom_parser_match(&p, ".", 0, fm_document, &r, NULL) == NPATS, "\".\" rejected");
+            size_t step = detach < 0 ? (sz ? sz : 1) : chunk;
+            for (size_t ofs = 0; ofs < sz; ofs += step) {
+                if (!jdom_parser_update(&p, (const char *)text + ofs, sz - ofs < step ? sz - ofs : step)) break;
+            }
+            bool mok = jdom_parser_finish(&p);
+            CHECK(mok == ok && jdom_parser_documents(&p) == ndocs, "matches changed the result");
+            /* matches left over belong to the document that failed */
+            CHECK(!mok || r.actual.n == 0, "matches without a document");
+            free(r.actual.p);
+        }
+        for (int k = 0; k < NPATS; ++k) free(pats[k].text.p);
+    }
+    free_docs(docs, ndocs);
+}
+
 /* ----------------------------------------------------------------- driver */
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -562,6 +860,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (policy > JDOM_DUP_KEEP_FIRST && !(flags & JSTRM_RECOVER_LINES)) {
         check_policy(flags, policy, text, sz);
     }
+
+    /* 3b: matches agree with a walk of the documents */
+    check_matches(flags, text, sz, chunk);
 
     /* 4: allocation failure */
     if (config & 128) {

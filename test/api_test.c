@@ -180,6 +180,24 @@ static bool to_buffer(void *cargo, const char *bytes, size_t n)
     return true;
 }
 
+/* sums the integers a match delivers; counts the documents */
+struct sums {
+    int64_t total;
+    size_t documents;
+};
+
+static bool on_match(void *cargo, const struct jdom_match *m)
+{
+    struct sums *s = (struct sums *)cargo;
+    int64_t i = 0;
+    if (m->doc != NULL) {
+        ++s->documents;
+    } else if (jdom_get_int64(m->value, &i)) {
+        s->total += i;
+    }
+    return true;
+}
+
 static void jdom_api(void)
 {
     /* parse, read, write */
@@ -213,6 +231,21 @@ static void jdom_api(void)
     jdom_free(docs);
     /* no documents: a NULL array */
     CHECK(jdom_parse_all(" ", 1, 0, &docs, &ndocs, &err) && docs == NULL && ndocs == 0);
+
+    /* the streaming parser and matches, split input, a detached pattern */
+    const char *stream = "{\"id\":7,\"data\":[1,2,3]} {\"data\":[4]}";
+    struct sums sums = {0, 0};
+    struct jdom_parser p;
+    jdom_parser_init(&p, JSTRM_MULTI_VALUE);
+    CHECK(jdom_parser_match(&p, ".data[]", JDOM_MATCH_DETACH, on_match, &sums, &err) == 0);
+    CHECK(jdom_parser_match(&p, ".[\"id\"]", 0, on_match, &sums, &err) == 1);
+    CHECK(jdom_parser_match(&p, ".", 0, on_match, &sums, &err) == 2);
+    CHECK(jdom_parser_match(&p, ".a b", 0, on_match, &sums, &err) == -1 && err.code == jdom_err_pattern &&
+          err.offset == 2);
+    CHECK(jdom_parser_update(&p, stream, 10));
+    CHECK(jdom_parser_update(&p, stream + 10, strlen(stream) - 10));
+    CHECK(jdom_parser_finish(&p));
+    CHECK(sums.total == 17 && sums.documents == 2 && jdom_parser_documents(&p) == 2);
 
     /* build a document */
     struct jdom_doc *built = jdom_doc_new(0);

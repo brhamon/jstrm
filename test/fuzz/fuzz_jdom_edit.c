@@ -630,8 +630,9 @@ static void check_sorted(const struct jdom_value *v)
     }
 }
 
-static bool keep_clone(void *cargo, const struct jdom_doc *d)
+static bool keep_clone(void *cargo, const struct jdom_match *m)
 {
+    const struct jdom_doc *d = m->doc;
     *(struct jdom_doc **)cargo = jdom_clone(jdom_root(d), JDOM_CLONE_ALL);
     return true;
 }
@@ -642,7 +643,8 @@ static struct jdom_doc *parse_deep(const char *text, size_t n, unsigned flags, s
 {
     struct jdom_doc *doc = NULL;
     struct jdom_parser p;
-    jdom_parser_init(&p, flags, keep_clone, &doc);
+    jdom_parser_init(&p, flags);
+    jdom_parser_match(&p, ".", 0, keep_clone, &doc, NULL);
     jdom_parser_set_max_depth(&p, UINT_MAX);
     jdom_parser_update(&p, text, n);
     bool ok = jdom_parser_finish(&p);

@@ -51,7 +51,45 @@ struct jdom_frame {
     size_t target;       /* member to replace */
     size_t index_base;   /* this object's hash index in jdom_parser.index, if any */
     size_t index_cap;    /* 0 = no index yet */
+    /* matches (only used when there are patterns) */
+    size_t count;        /* children seen so far, detached and dropped ones included (only
+                            kept while live != 0) */
+    uint64_t live;       /* patterns whose steps so far match the path to this container */
+    uint64_t child;      /* of those, the ones the child being parsed matches */
+    struct jdom_arena_block *mark_head; /* the arena before that child, if it */
+    size_t mark_used;                   /* may be detached */
 };
+
+/* a compiled pattern step */
+enum { JDOM_STEP_KEY, JDOM_STEP_INDEX, JDOM_STEP_ANY };
+struct jdom_step {
+    int kind;
+    uint32_t key_len;
+    const char *key; /* JDOM_STEP_KEY */
+    size_t index;    /* JDOM_STEP_INDEX */
+};
+
+struct jdom_pattern {
+    struct jdom_step *steps; /* one allocation, keys included */
+    size_t nsteps;           /* 0 for "." */
+    unsigned options;
+    jdom_match_cb cb;
+    void *cargo;
+};
+
+#define JDOM_MAX_PATTERNS 64
+
+/* a parser's patterns: allocated by the first jdom_parser_match */
+struct jdom_matcher {
+    int n;
+    uint64_t dot;    /* the "." patterns */
+    uint64_t steps;  /* the others */
+    uint64_t detach; /* the ones with JDOM_MATCH_DETACH */
+    struct jdom_pattern pat[JDOM_MAX_PATTERNS];
+};
+
+/* internal (blocking wrappers): receives each document as an owned one */
+typedef bool (*jdom_take_cb)(void *cargo, struct jdom_doc *doc);
 
 DECLARE_VECTOR(jdom_member, struct jdom_member)
 DECLARE_VECTOR(jdom_frame, struct jdom_frame)
@@ -65,15 +103,17 @@ DECLARE_VECTOR(jdom_doc_ptr, jdom_doc_ptr)
 struct jdom_parser_impl {
     struct jstrm sax;
     unsigned flags;
-    jdom_document_cb cb;
-    void *cargo;
+    struct jdom_matcher *matcher;      /* NULL until a pattern is added */
+    jdom_take_cb take;                 /* internal: set by the blocking wrappers */
+    void *take_cargo;
     struct jdom_doc doc;               /* the document being built (borrowed by the callback) */
     jdom_member_vector pending;        /* finished children of open containers */
     jdom_frame_vector frames;          /* open containers */
     jdom_slot_vector index;            /* hash indexes of large objects being checked */
     bool have_root;
     bool poisoned;                     /* recover mode: this document is being dropped */
-    bool take;                         /* internal: the callback receives owned documents */
+    bool started;                      /* update or finish was called: no more patterns */
+    bool match_values;                 /* there are patterns other than "." */
     size_t documents;
     size_t skipped;
     struct jdom_error error;

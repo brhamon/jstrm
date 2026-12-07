@@ -16,9 +16,9 @@
  *   []
  *
  * What it shows about jdom:
- *   - the streaming parser: input fed in chunks, and a callback that
- *     receives each document as soon as it is complete, so only one
- *     document is in memory at a time, however long the input
+ *   - the streaming parser: input fed in chunks, and the pattern ".",
+ *     whose callback receives each document as soon as it is complete, so
+ *     only one document is in memory at a time, however long the input
  *   - documents passed to the callback are borrowed: use them there, and
  *     jdom frees them when the callback returns
  *   - jdom_write, which writes a whole tree through an output callback
@@ -38,7 +38,7 @@
 
 #include "jdom.h"
 
-/* What the document callback needs, passed to it as cargo. */
+/* What the callback needs, passed to it as cargo. */
 struct echo {
     const char *name; /* the input's name, for error messages */
     bool wrote;        /* some of the current document has been written */
@@ -66,13 +66,14 @@ static bool write_out(void *cargo, const char *bytes, size_t n)
  */
 #define WRITE_FLAGS (JDOM_WRITE_ASCII | JDOM_WRITE_NONFINITE_ERROR | JDOM_WRITE_FINAL_NEWLINE)
 
-/* Called with each document as soon as it is complete. doc is borrowed:
- * it is freed when this returns, so it's written out here. */
-static bool on_document(void *cargo, const struct jdom_doc *doc)
+/* The "." match: called with each document as soon as it is complete. The
+ * document is borrowed: it is freed when this returns, so it's written out
+ * here. m->value is its root (m->doc is the document itself). */
+static bool on_document(void *cargo, const struct jdom_match *m)
 {
     struct echo *e = (struct echo *)cargo;
     e->wrote = false;
-    if (!jdom_write(jdom_root(doc), WRITE_FLAGS, write_out, e)) {
+    if (!jdom_write(m->value, WRITE_FLAGS, write_out, e)) {
         /* the output failed, or a number was too large: stop parsing, which
          * jdom_parser_finish reports as a cancelled parse. The writer buffers
          * its output, but part of a large document may be out already: end
@@ -116,10 +117,12 @@ int main(int argc, char *argv[])
     }
 
     /* jdom options share the flags word with jstrm's: JSTRM_MULTI_VALUE
-     * accepts any number of documents. The writer walks the tree without
-     * recursion, so a deep document is no problem for it either. */
+     * accepts any number of documents. The pattern "." asks for each whole
+     * document. The writer walks the tree without recursion, so a deep
+     * document is no problem for it either. */
     struct jdom_parser parser;
-    jdom_parser_init(&parser, JSTRM_MULTI_VALUE, on_document, &e);
+    jdom_parser_init(&parser, JSTRM_MULTI_VALUE);
+    jdom_parser_match(&parser, ".", 0, on_document, &e, NULL);
     jdom_parser_set_max_depth(&parser, (unsigned)depth);
 
     /* Feed the input as it comes; a document may be split anywhere between
