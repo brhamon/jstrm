@@ -346,6 +346,8 @@ The full descriptions are in [docs/jstrm.md](docs/jstrm.md#flags) and
 | `jdom_dump` | parse with jdom and write each document back out, compact or pretty |
 | `jstrm_cli` | test tool: parse with jstrm and echo the input (`-s minimal`), or run the `flatten` demo; JSONTestSuite runs it |
 | `saxout` | example: print every jstrm callback as it happens |
+| `ghruns` | example: collect each object of `gh run list --json ...` output into a struct, tracking nesting in the parser's context, and print the runs that match `FIELD=VALUE` filters |
+| `ghruns_jdom` | example: the same with jdom: parse the whole input into a document, walk the array of runs, and print the matching ones |
 
 ```
 jdom_dump [-p] [-i indent] [-a] [-w option,...] [-q] [-b bufsize] [-x flag,...]
@@ -390,12 +392,12 @@ $ printf '{"ok":1}\n{"bad":}\n[2]\n' | jdom_dump -x recover
 
 | Command | What it runs |
 |---|---|
-| `make test` | `int_vector_test` (the `vector.h` containers), `jstrm_test` and `jdom_test`, with ASan and UBSan; both also accept JSON files to check (`y_*` must parse, `n_*` must fail) |
+| `make test` | `int_vector_test` (the `vector.h` containers), `jstrm_test` and `jdom_test`, with ASan and UBSan, and runs of the `ghruns` examples; both also accept JSON files to check (`y_*` must parse, `n_*` must fail) |
 | `make test-locale` | the same in a decimal-comma locale (de_DE, compiled locally; no root needed) |
 | `make jsonts JSONTS=dir` | [JSONTestSuite](https://github.com/nst/JSONTestSuite) through jstrm and jdom, at two read sizes |
 | `make fuzz` / `make fuzz-jdom` | libFuzzer (needs clang); `FUZZ_TIME`, `FUZZ_JOBS`, `FUZZ_SEEDS` |
 | `make fuzz-replay` / `make fuzz-jdom-replay` | rerun the saved corpus and regression inputs with any compiler |
-| `ctest --test-dir out/build/default` or `ctest --preset P` | with CMake, on any platform: `int_vector_test`, `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), and a `jdom_dump` check |
+| `ctest --test-dir out/build/default` or `ctest --preset P` | with CMake, on any platform: `int_vector_test`, `jstrm_test`, `jdom_test`, `api_test` (the public API through the built libraries, static or shared), a `jdom_dump` check, and the `ghruns` examples |
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs
 these on every push to `main` and every pull request:
@@ -426,7 +428,7 @@ doesn't allow.
 | `compatibility.h` | compiler portability macros (`JSTRM_UNUSED`) |
 | `jstrm_export.h` | `JSTRM_API`/`JDOM_API`: DLL export/import and symbol visibility |
 | `tools/` | the `jdom_dump` program, and `prog_util.h`: the programs' portability helpers (options, binary I/O); not installed |
-| `examples/` | example programs (`saxout.c`), using only the public headers |
+| `examples/` | example programs (`saxout.c`; `ghruns.c` and `ghruns_jdom.c`, with their sample input `ghruns.json`), using only the public headers |
 | `Makefile`, `CMakeLists.txt`, `cmake/`, `*.pc.in` | the builds, CMake package and pkg-config templates |
 | `test/` | unit tests, the `jstrm_cli` test tool, JSONTestSuite runner, fuzz harnesses, ABI check |
 | `abi/` | the recorded ABI of the shared libraries (libabigail), for `make abi-check` |

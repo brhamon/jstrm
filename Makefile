@@ -28,8 +28,10 @@ CLI_OBJECTS = $(CLI_SOURCES:%.c=$(OBJ)/%.o)
 # tools/jdom_dump: the installed program
 DUMP_OBJECTS = $(OBJ)/tools/jdom_dump.o
 
-# examples/: programs that show how to use the libraries
-EXAMPLES = saxout
+# examples/: programs that show how to use the libraries, with jstrm or jdom
+JSTRM_EXAMPLES = saxout ghruns
+JDOM_EXAMPLES = ghruns_jdom
+EXAMPLES = $(JSTRM_EXAMPLES) $(JDOM_EXAMPLES)
 EXAMPLE_OBJECTS = $(EXAMPLES:%=$(OBJ)/examples/%.o)
 
 ifeq ($(BUILD),debug)
@@ -90,8 +92,13 @@ $(B)/jdom_dump: $(DUMP_OBJECTS) $(JDOM_LIB) $(LIB)
 $(B)/jstrm_cli: $(CLI_OBJECTS) $(LIB)
 	$(CC) -o $@ $(LDFLAGS) $^ $(LIBS)
 
-$(EXAMPLES:%=$(B)/%): $(B)/%: $(OBJ)/examples/%.o $(LIB)
+$(JSTRM_EXAMPLES:%=$(B)/%): $(B)/%: $(OBJ)/examples/%.o $(LIB)
 	$(CC) -o $@ $(LDFLAGS) $^ $(LIBS)
+
+$(JDOM_EXAMPLES:%=$(B)/%): $(B)/%: $(OBJ)/examples/%.o $(JDOM_LIB) $(LIB)
+	$(CC) -o $@ $(LDFLAGS) $^ $(LIBS)
+
+$(JDOM_EXAMPLES:%=$(OBJ)/examples/%.o): $(JDOM_HEADERS)
 
 # The test binary is always built with sanitizers, independent of BUILD.
 SANITIZE = -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
@@ -116,10 +123,15 @@ $(B)/jdom_test: $(JDOM_TEST_SOURCES) $(JDOM_HEADERS) jstrm.h jstrm_impl.h jstrm_
 	$(CC) $(CFLAGS) -g $(SANITIZE) $(TEST_ALLOC) -o $@ $(LDFLAGS) $(JDOM_TEST_SOURCES) $(LIBS) -lm
 
 .PHONY: test test-locale
-test: $(B)/int_vector_test $(B)/jstrm_test $(B)/jdom_test
+test: $(B)/int_vector_test $(B)/jstrm_test $(B)/jdom_test $(B)/ghruns $(B)/ghruns_jdom
 	$(B)/int_vector_test
 	$(B)/jstrm_test
 	$(B)/jdom_test
+	$(B)/ghruns head_branch=main event=push examples/ghruns.json 2>&1 | grep '2 of 8 runs shown'
+	$(B)/ghruns_jdom head_branch=main event=push examples/ghruns.json 2>&1 | grep '2 of 8 runs shown'
+	$(B)/ghruns examples/ghruns.json > $(B)/ghruns.out
+	$(B)/ghruns_jdom examples/ghruns.json > $(B)/ghruns_jdom.out
+	cmp $(B)/ghruns.out $(B)/ghruns_jdom.out
 
 # Run the tests again in a decimal-comma locale. The locale is compiled into a
 # private directory with localedef, so no root access or installed locale is needed.

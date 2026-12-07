@@ -137,7 +137,11 @@ if(JSTRM_BUILD_TOOLS)
     # examples/: programs that show how to use the libraries
     add_executable(saxout examples/saxout.c)
     target_link_libraries(saxout PRIVATE jstrm)
-    foreach(prog jdom_dump jstrm_cli saxout)
+    add_executable(ghruns examples/ghruns.c)
+    target_link_libraries(ghruns PRIVATE jstrm)
+    add_executable(ghruns_jdom examples/ghruns_jdom.c)
+    target_link_libraries(ghruns_jdom PRIVATE jdom)
+    foreach(prog jdom_dump jstrm_cli saxout ghruns ghruns_jdom)
         target_compile_definitions(${prog} PRIVATE _GNU_SOURCE) # open, read (tools/prog_util.h)
         jstrm_warnings(${prog})
         if(MSVC)
@@ -223,6 +227,28 @@ if(JSTRM_BUILD_TESTS)
                  COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM}
                          -DLIBS=$<TARGET_FILE:jstrm>$<SEMICOLON>$<TARGET_FILE:jdom>
                          -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_exports.cmake)
+    endif()
+    if(TARGET ghruns)
+        # the examples still work: ghruns filters the sample, and rejects input that isn't JSON
+        add_test(NAME example_ghruns
+                 COMMAND ghruns head_branch=main event=push ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json)
+        set_tests_properties(example_ghruns PROPERTIES PASS_REGULAR_EXPRESSION "2 of 8 runs shown")
+        add_test(NAME example_ghruns_bad_input
+                 COMMAND ghruns ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.c)
+        set_tests_properties(example_ghruns_bad_input PROPERTIES WILL_FAIL TRUE)
+    endif()
+    if(TARGET ghruns_jdom)
+        add_test(NAME example_ghruns_jdom
+                 COMMAND ghruns_jdom head_branch=main event=push ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json)
+        set_tests_properties(example_ghruns_jdom PROPERTIES PASS_REGULAR_EXPRESSION "2 of 8 runs shown")
+        add_test(NAME example_ghruns_jdom_bad_input
+                 COMMAND ghruns_jdom ${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.c)
+        set_tests_properties(example_ghruns_jdom_bad_input PROPERTIES WILL_FAIL TRUE)
+        # the jstrm and jdom versions print the same thing
+        add_test(NAME example_ghruns_same_output
+                 COMMAND ${CMAKE_COMMAND} -DA=$<TARGET_FILE:ghruns> -DB=$<TARGET_FILE:ghruns_jdom>
+                         -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/examples/ghruns.json
+                         -P ${CMAKE_CURRENT_SOURCE_DIR}/test/same_output.cmake)
     endif()
     if(TARGET jdom_dump AND NOT CMAKE_VERSION VERSION_LESS 3.18)
         # the installed tool works end to end, byte for byte (needs CMake 3.18)
